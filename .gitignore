@@ -1,0 +1,23 @@
+# Gradle & Fabric Loom
+.gradle/
+build/
+out/
+bin/
+
+# Minecraft runtime, saves, logs, screenshots, encrypted account vault
+run/
+*.log
+*.enc
+crash-reports/
+
+# IDEs & OS
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+.DS_Store
+Thumbs.db

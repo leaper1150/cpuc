@@ -1,0 +1,106 @@
+plugins {
+    id 'java-library'
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        name = 'Fabric'
+        url = 'https://maven.fabricmc.net/'
+    }
+    maven {
+        name = 'Lenni0451'
+        url = 'https://maven.lenni0451.net/releases'
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.fabric_loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // Open-source Microsoft Device-Code OAuth2 + Token Refresh (Apache-2.0)
+    implementation("net.raphimc:MinecraftAuth:${project.minecraft_auth_version}") {
+        exclude group: 'com.google.code.gson', module: 'gson'
+        exclude group: 'org.slf4j', module: 'slf4j-api'
+    }
+    include("net.raphimc:MinecraftAuth:${project.minecraft_auth_version}") {
+        exclude group: 'com.google.code.gson', module: 'gson'
+        exclude group: 'org.slf4j', module: 'slf4j-api'
+    }
+
+    // Unit testing
+    testImplementation platform("org.junit:junit-bom:${project.junit_version}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+loom {
+    runs {
+        client {
+            client()
+            setConfigName("CPUC Client")
+            ideConfigGenerated(true)
+            runDir("run")
+            if (System.getProperty("cpuc.selftest") != null) {
+                vmArgs("-Dcpuc.selftest=" + System.getProperty("cpuc.selftest"))
+            }
+        }
+    }
+}
+
+processResources {
+    inputs.property "version", project.version
+    inputs.property "minecraft_version", project.minecraft_version
+    inputs.property "loader_version", project.fabric_loader_version
+
+    filesMatching("fabric.mod.json") {
+        expand(
+            "version": project.version,
+            "minecraft_version": project.minecraft_version,
+            "loader_version": project.fabric_loader_version
+        )
+    }
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(project.java_version as Integer)
+    }
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = "UTF-8"
+    options.release.set(project.java_version as Integer)
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+}
+
+jar {
+    from("THIRD_PARTY_LICENSES.md")
+    from("LICENSE") {
+        rename { "${it}_${project.base.archivesName.get()}" }
+    }
+}
+
+tasks.register('deployToPrismTest', Copy) {
+    dependsOn tasks.named('jar')
+    from tasks.named('jar').get().archiveFile
+    into file('/home/yoyo/.local/share/PrismLauncher/instances/26.2(1)/minecraft/mods')
+    doFirst {
+        def modsDir = file('/home/yoyo/.local/share/PrismLauncher/instances/26.2(1)/minecraft/mods')
+        modsDir.mkdirs()
+        modsDir.listFiles()?.findAll { it.name.startsWith('cpuc-') && it.name.endsWith('.jar') }?.each { it.delete() }
+    }
+}

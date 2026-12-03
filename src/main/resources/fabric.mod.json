@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "cpuc",
+  "version": "${version}",
+  "name": "CPUC — Crystal PvP Utility Client",
+  "description": "Ultra-clean, legit frosted-glass Crystal PvP Utility Client for Minecraft 26.2.",
+  "authors": [
+    "CPUC Team"
+  ],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.cpuc.CpucClient"
+    ]
+  },
+  "mixins": [
+    "cpuc.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "minecraft": "~26.2-",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
