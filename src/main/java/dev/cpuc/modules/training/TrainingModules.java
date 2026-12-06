@@ -7,16 +7,12 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 /**
- * Single-line registration helper for CPUC's 100% legit Crystal PvP Training Suite:
+ * Registers CPUC's focused 2-mode Crystal PvP Training Suite:
  * <ul>
- *   <li>{@link TrainingStatsStore} (atomic JSON PB &amp; match history store)</li>
- *   <li>{@link PracticeArenaManager} (1-Click CPvP Practice World, auto-restock kit &amp; auto-totem dummy)</li>
- *   <li>{@link CrystalAnchorTimerModule}</li>
- *   <li>{@link ReTotemTrainerModule}</li>
- *   <li>{@link HotkeyAnchorDrillModule}</li>
- *   <li>{@link SprintResetTimingModule}</li>
- *   <li>{@link AimAnalyticsMatchSummaryModule}</li>
- *   <li>{@link TrainingArenaCommand} ({@code /cpuc train}, singleplayer-only)</li>
+ *   <li>{@link QuickAnchorModule} — Free-flow Respawn Anchor speed &amp; cleanliness tracker</li>
+ *   <li>{@link QuickTotemModule} — Real Auto-Pop Re-Totem, Double-Handing &amp; Escalating trainer</li>
+ *   <li>{@link PracticeArenaManager} — Walled indestructible CPvP Practice Arena + strafing Target Bot + hotbar-respecting Auto-Restock</li>
+ *   <li>{@link TrainingStatsStore} &amp; {@link TrainingArenaCommand}</li>
  * </ul>
  */
 public final class TrainingModules {
@@ -31,20 +27,11 @@ public final class TrainingModules {
         TrainingStatsStore.init(configDir);
         PracticeArenaManager.init(configDir, bus);
 
-        CrystalAnchorTimerModule crystalAnchorTimer = manager.register(new CrystalAnchorTimerModule());
-        crystalAnchorTimer.bind(bus);
+        QuickAnchorModule quickAnchor = manager.register(new QuickAnchorModule());
+        quickAnchor.bind(bus);
 
-        ReTotemTrainerModule reTotemTrainer = manager.register(new ReTotemTrainerModule());
-        reTotemTrainer.bind(bus);
-
-        HotkeyAnchorDrillModule hotkeyAnchorDrill = manager.register(new HotkeyAnchorDrillModule());
-        hotkeyAnchorDrill.bind(bus);
-
-        SprintResetTimingModule sprintResetTiming = manager.register(new SprintResetTimingModule());
-        sprintResetTiming.bind(bus);
-
-        AimAnalyticsMatchSummaryModule aimAnalyticsSummary = manager.register(new AimAnalyticsMatchSummaryModule());
-        aimAnalyticsSummary.bind(bus);
+        QuickTotemModule quickTotem = manager.register(new QuickTotemModule());
+        quickTotem.bind(bus);
 
         TrainingArenaCommand.register();
     }

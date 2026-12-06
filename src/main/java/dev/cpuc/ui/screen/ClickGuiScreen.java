@@ -19,8 +19,9 @@ import dev.cpuc.engine.render.GlassRenderer;
 import dev.cpuc.engine.render.GlassStyle;
 import dev.cpuc.engine.render.IconId;
 import dev.cpuc.engine.text.CpucFonts;
-import dev.cpuc.modules.training.HotkeyAnchorDrillModule;
-import dev.cpuc.modules.training.ReTotemTrainerModule;
+import dev.cpuc.modules.training.PracticeArenaManager;
+import dev.cpuc.modules.training.QuickAnchorModule;
+import dev.cpuc.modules.training.QuickTotemModule;
 import dev.cpuc.modules.training.TrainingStatsStore;
 import dev.cpuc.ui.component.ModuleSettingsDrawer;
 import dev.cpuc.ui.component.UiDraw;
@@ -753,14 +754,14 @@ public final class ClickGuiScreen extends Screen {
                 && searchQuery.isBlank();
     }
 
-    private HotkeyAnchorDrillModule getHotkeyDrillModule() {
+    private QuickAnchorModule getQuickAnchorModule() {
         CpucClient client = CpucClient.getInstance();
-        return client == null ? null : client.moduleManager().getByClass(HotkeyAnchorDrillModule.class).orElse(null);
+        return client == null ? null : client.moduleManager().getByClass(QuickAnchorModule.class).orElse(null);
     }
 
-    private ReTotemTrainerModule getReTotemModule() {
+    private QuickTotemModule getQuickTotemModule() {
         CpucClient client = CpucClient.getInstance();
-        return client == null ? null : client.moduleManager().getByClass(ReTotemTrainerModule.class).orElse(null);
+        return client == null ? null : client.moduleManager().getByClass(QuickTotemModule.class).orElse(null);
     }
 
     private boolean isInWorld() {
@@ -770,13 +771,6 @@ public final class ClickGuiScreen extends Screen {
     private static String formatMsOrDash(long ms) {
         return ms < 0L ? "--" : (ms + "ms");
     }
-
-    private static String formatAvgMsOrDash(double ms) {
-        return ms <= 0.0 ? "--" : (Math.round(ms) + "ms");
-    }
-
-    private static final String TRAINING_TIP_TEXT =
-            "TIP: In singleplayer run /cpuc train obsidian, kit, or dummy for an instant CPvP arena.";
 
     private record TrainingLabLayout(
             float leftX,
@@ -793,32 +787,42 @@ public final class ClickGuiScreen extends Screen {
             float contentW,
             float headerY,
             float pillH,
-            String modePillText,
-            float modePillX,
-            float modePillW,
             float resetPillX,
             float resetPillW,
-            int drillBtnCount,
-            int drillCols,
-            float btnGridTop,
-            float btnW,
+            int modeBtnCount,
+            int modeCols,
+            float modeGridTop,
+            float modeBtnW,
             float btnH,
             float btnGap,
+            float arenaHeaderY,
+            int arenaBtnCount,
+            int arenaCols,
+            float arenaGridTop,
+            float arenaBtnW,
             float tipTop,
             List<String> tipLines,
             float modulesHeaderTop,
             float modulesGridTop
     ) {
-        float drillBtnX(int index) {
-            return contentX + (index % drillCols) * (btnW + btnGap);
+        float modeBtnX(int index) {
+            return contentX + (index % modeCols) * (modeBtnW + btnGap);
         }
 
-        float drillBtnY(int index) {
-            return btnGridTop + (index / drillCols) * (btnH + btnGap);
+        float modeBtnY(int index) {
+            return modeGridTop + (index / modeCols) * (btnH + btnGap);
+        }
+
+        float arenaBtnX(int index) {
+            return contentX + (index % arenaCols) * (arenaBtnW + btnGap);
+        }
+
+        float arenaBtnY(int index) {
+            return arenaGridTop + (index / arenaCols) * (btnH + btnGap);
         }
     }
 
-    private TrainingLabLayout computeTrainingLabLayout(HotkeyAnchorDrillModule hotkeyDrill, boolean anyDrillRunning) {
+    private TrainingLabLayout computeTrainingLabLayout(boolean anyRunning) {
         float leftX = bodyX;
         float innerW = bodyW - 8.0f;
 
@@ -832,7 +836,7 @@ public final class ClickGuiScreen extends Screen {
         float pbCardH = 44.0f;
         float pbBottom = pbTop + pbRows * pbCardH + (pbRows - 1) * pbGap;
 
-        // 2. Interactive Drill Launcher Panel
+        // 2. Practice Modes & Arena Controls Panel
         float drillTop = pbBottom + 9.0f;
         float padX = 10.0f;
         float padY = 9.0f;
@@ -846,26 +850,33 @@ public final class ClickGuiScreen extends Screen {
         float resetPillW = Math.max(54.0f, Math.round(CpucFonts.scaledWidth(CpucFonts.Face.MONO, resetText, pillScale) + 14.0f));
         float resetPillX = contentX + contentW - resetPillW;
 
-        HotkeyAnchorDrillModule.VerifyMode verifyMode = hotkeyDrill != null
-                ? hotkeyDrill.getVerifyMode()
-                : HotkeyAnchorDrillModule.VerifyMode.FULL_ACTION;
-        String modeCore = verifyMode == HotkeyAnchorDrillModule.VerifyMode.KEY_ONLY ? "Key-Only" : "Full Action";
-        String modePillText = contentW < 290.0f ? modeCore : ("Mode: " + modeCore);
-        float modePillW = Math.max(60.0f, Math.round(CpucFonts.scaledWidth(CpucFonts.Face.MONO, modePillText, pillScale) + 14.0f));
-        float modePillX = resetPillX - modePillW - 6.0f;
-
-        float btnGridTop = headerY + pillH + 7.0f;
-        int drillBtnCount = anyDrillRunning ? 6 : 5;
-        int drillCols = contentW >= 460.0f ? drillBtnCount : (contentW >= 260.0f ? 3 : 2);
-        int drillRows = (drillBtnCount + drillCols - 1) / drillCols;
         float btnGap = 6.0f;
         float btnH = 23.0f;
-        float btnW = (contentW - btnGap * (drillCols - 1)) / drillCols;
-        float btnGridBottom = btnGridTop + drillRows * btnH + Math.max(0, drillRows - 1) * btnGap;
 
-        float tipTop = btnGridBottom + 7.0f;
+        // Row 1: Training Mode Launchers (Quick Anchor, Offhand Totem, Double-Hand, Escalating [, Stop])
+        float modeGridTop = headerY + pillH + 7.0f;
+        int modeBtnCount = anyRunning ? 5 : 4;
+        int modeCols = contentW >= 420.0f ? modeBtnCount : (contentW >= 260.0f ? 3 : 2);
+        int modeRows = (modeBtnCount + modeCols - 1) / modeCols;
+        float modeBtnW = (contentW - btnGap * (modeCols - 1)) / modeCols;
+        float modeGridBottom = modeGridTop + modeRows * btnH + Math.max(0, modeRows - 1) * btnGap;
+
+        // Row 2: Practice Arena Controls (Bot Mode, Auto-Pop, Restock, Save Kit, Reset Arena)
+        float arenaHeaderY = modeGridBottom + 9.0f;
+        float arenaGridTop = arenaHeaderY + 12.0f;
+        int arenaBtnCount = 5;
+        int arenaCols = contentW >= 440.0f ? 5 : (contentW >= 260.0f ? 3 : 2);
+        int arenaRows = (arenaBtnCount + arenaCols - 1) / arenaCols;
+        float arenaBtnW = (contentW - btnGap * (arenaCols - 1)) / arenaCols;
+        float arenaGridBottom = arenaGridTop + arenaRows * btnH + Math.max(0, arenaRows - 1) * btnGap;
+
+        boolean inArena = PracticeArenaManager.getInstance().isCurrentlyInPracticeWorld(this.minecraft);
+        String tipText = inArena
+                ? "PRACTICE ARENA ACTIVE: Auto-Restock keeps your exact hotbar layout. Use Save Kit to lock it in."
+                : "TIP: Click Singleplayer → ⚡ CPvP Practice for the walled Obsidian Arena, Strafing Bot & Real Auto-Pop.";
+        float tipTop = arenaGridBottom + 7.0f;
         float tipScale = 0.74f;
-        List<String> tipLines = wrapLines(CpucFonts.Face.UI, TRAINING_TIP_TEXT, contentW / tipScale, 2);
+        List<String> tipLines = wrapLines(CpucFonts.Face.UI, tipText, contentW / tipScale, 2);
         float tipH = Math.max(9.5f, tipLines.size() * 9.5f);
         float drillPanelH = (tipTop + tipH + padY) - drillTop;
         float drillBottom = drillTop + drillPanelH;
@@ -877,8 +888,9 @@ public final class ClickGuiScreen extends Screen {
         return new TrainingLabLayout(
                 leftX, innerW, pbTwoByTwo, pbCols, pbGap, pbTop, pbCardW, pbCardH,
                 drillTop, drillPanelH, contentX, contentW, headerY, pillH,
-                modePillText, modePillX, modePillW, resetPillX, resetPillW,
-                drillBtnCount, drillCols, btnGridTop, btnW, btnH, btnGap,
+                resetPillX, resetPillW,
+                modeBtnCount, modeCols, modeGridTop, modeBtnW, btnH, btnGap,
+                arenaHeaderY, arenaBtnCount, arenaCols, arenaGridTop, arenaBtnW,
                 tipTop, tipLines, modulesHeaderTop, modulesGridTop
         );
     }
@@ -899,14 +911,12 @@ public final class ClickGuiScreen extends Screen {
 
         TrainingLabLayout labLayout = null;
         if (trainingDashboard) {
-            HotkeyAnchorDrillModule hotkeyDrill = getHotkeyDrillModule();
-            ReTotemTrainerModule reTotem = getReTotemModule();
-            boolean hotkeyRunning = hotkeyDrill != null && hotkeyDrill.isDrillRunning();
-            boolean flashRunning = reTotem != null && reTotem.isDrillActive();
-            boolean anyRunning = hotkeyRunning || flashRunning;
-            labLayout = computeTrainingLabLayout(hotkeyDrill, anyRunning);
+            QuickAnchorModule quickAnchor = getQuickAnchorModule();
+            QuickTotemModule quickTotem = getQuickTotemModule();
+            boolean totemRunning = quickTotem != null && quickTotem.isPracticeRunning();
+            labLayout = computeTrainingLabLayout(totemRunning);
             renderTrainingDashboardTop(
-                    gui, labLayout, hotkeyDrill, hotkeyRunning, flashRunning, anyRunning,
+                    gui, labLayout, quickAnchor, quickTotem, totemRunning,
                     scroll, mouseX, mouseY, allowHover, elapsed, theme, style
             );
         }
@@ -1073,11 +1083,7 @@ public final class ClickGuiScreen extends Screen {
             float modulesBottom = rows > 0
                     ? (modulesStartY + rows * cardH + Math.max(0, rows - 1) * gap)
                     : modulesStartY;
-            float historyBottom = renderTrainingMatchHistory(
-                    gui, labLayout.leftX(), modulesBottom + 12.0f, labLayout.innerW(),
-                    scroll, mouseX, mouseY, allowHover, theme
-            );
-            totalH = historyBottom + 10.0f;
+            totalH = modulesBottom + 12.0f;
         } else {
             totalH = rows * (cardH + gap) + 8.0f;
         }
@@ -1088,10 +1094,9 @@ public final class ClickGuiScreen extends Screen {
     private void renderTrainingDashboardTop(
             GuiGraphicsExtractor gui,
             TrainingLabLayout layout,
-            HotkeyAnchorDrillModule hotkeyDrill,
-            boolean hotkeyRunning,
-            boolean flashRunning,
-            boolean anyRunning,
+            QuickAnchorModule quickAnchor,
+            QuickTotemModule quickTotem,
+            boolean totemRunning,
             float scroll,
             int mouseX, int mouseY,
             boolean allowHover,
@@ -1099,20 +1104,21 @@ public final class ClickGuiScreen extends Screen {
             Theme theme, GlassStyle style
     ) {
         TrainingStatsStore.PersonalBests pb = TrainingStatsStore.getInstance().getPersonalBests();
+        PracticeArenaManager arena = PracticeArenaManager.getInstance();
 
         // 1. Personal Bests Strip (4 sleek frosted-glass metric cards)
-        String[] pbLabels = {"CRYSTAL PB", "ANCHOR PB", "RE-TOTEM PB", "HOTKEY STREAK"};
+        String[] pbLabels = {"ANCHOR PB", "RE-TOTEM PB", "DOUBLE-HAND", "BEST STREAK"};
         String[] pbValues = {
-                formatMsOrDash(pb.bestCrystalComboMs()),
                 formatMsOrDash(pb.bestAnchorComboMs()),
                 formatMsOrDash(pb.bestReTotemMs()),
-                pb.bestHotkeyStreak() + "x"
+                formatMsOrDash(pb.bestDoubleHandMs()),
+                pb.bestTotemStreak() + "x"
         };
         boolean[] pbSet = {
-                pb.bestCrystalComboMs() >= 0L,
                 pb.bestAnchorComboMs() >= 0L,
                 pb.bestReTotemMs() >= 0L,
-                pb.bestHotkeyStreak() > 0
+                pb.bestDoubleHandMs() >= 0L,
+                pb.bestTotemStreak() > 0
         };
 
         CornerRadii pbRadii = CornerRadii.uniform(Math.min(theme.cornerRadius(), 9.0f));
@@ -1152,13 +1158,11 @@ public final class ClickGuiScreen extends Screen {
                 );
             }
 
-            // Left vertical accent hairline
             GlassRenderer.drawRoundedRect(
                     gui, cx + 4.5f, cy + 9.0f, 2.0f, layout.pbCardH() - 18.0f, 1.0f,
                     hasVal ? ColorMath.withAlphaF(theme.accentPrimary(), 0.88f) : ColorMath.withAlphaF(0xFFFFFFFF, 0.20f)
             );
 
-            // Tracked micro-kicker + bold JetBrains Mono metric
             float kickerScale = layout.pbCardW() < 122.0f ? 0.55f : 0.61f;
             CpucFonts.drawKicker(gui, pbLabels[i], cx + 11.0f, cy + 8.5f, theme.textMuted(), kickerScale);
 
@@ -1177,21 +1181,21 @@ public final class ClickGuiScreen extends Screen {
             );
         }
 
-        // 2. 1-Click Interactive Drill Launcher Panel
+        // 2. Focused Training Modes & Practice Arena Panel
         float panelY = bodyY + layout.drillTop() - scroll;
         if (panelY + layout.drillPanelH() >= bodyY - 8.0f && panelY <= bodyY + bodyH + 8.0f) {
             CornerRadii panelRadii = CornerRadii.uniform(theme.cornerRadius());
             GlassRenderer.drawRoundedRect(
                     gui, layout.leftX(), panelY, layout.innerW(), layout.drillPanelH(), panelRadii,
                     ColorMath.withAlphaF(theme.glassBaseColor(), 0.58f),
-                    anyRunning ? ColorMath.withAlphaF(theme.accentPrimary(), 0.44f) : ColorMath.withAlphaF(0xFFFFFFFF, 0.14f),
-                    anyRunning ? 1.05f : 0.9f
+                    totemRunning ? ColorMath.withAlphaF(theme.accentPrimary(), 0.44f) : ColorMath.withAlphaF(0xFFFFFFFF, 0.14f),
+                    totemRunning ? 1.05f : 0.9f
             );
 
-            // Header row: INTERACTIVE DRILLS + Mode pill + Reset PBs danger pill
+            // Header row: TRAINING MODES + Reset PBs danger pill
             float headerScreenY = bodyY + layout.headerY() - scroll;
             float kickerX = layout.contentX();
-            if (anyRunning) {
+            if (totemRunning) {
                 float pulse = 0.65f + 0.35f * (float) Math.sin(elapsed * 5.0f);
                 GlassRenderer.drawDiamondAccent(
                         gui, kickerX + 3.0f, headerScreenY + layout.pillH() * 0.5f, 5.2f,
@@ -1199,38 +1203,10 @@ public final class ClickGuiScreen extends Screen {
                 );
                 kickerX += 10.0f;
             }
-            CpucFonts.drawKicker(gui, "INTERACTIVE DRILLS", kickerX, headerScreenY + 5.0f, theme.accentPrimary(), 0.68f);
+            CpucFonts.drawKicker(gui, "TRAINING MODES", kickerX, headerScreenY + 5.0f, theme.accentPrimary(), 0.68f);
 
-            // Verify Mode toggle pill
-            HotkeyAnchorDrillModule.VerifyMode verifyMode = hotkeyDrill != null
-                    ? hotkeyDrill.getVerifyMode()
-                    : HotkeyAnchorDrillModule.VerifyMode.FULL_ACTION;
-            boolean isKeyOnly = verifyMode == HotkeyAnchorDrillModule.VerifyMode.KEY_ONLY;
-            int modeAccent = isKeyOnly ? theme.accentPrimary() : theme.accentSecondary();
-            boolean hoverMode = allowHover && UiDraw.isInside(
-                    mouseX, mouseY, layout.modePillX(), headerScreenY, layout.modePillW(), layout.pillH()
-            );
             CornerRadii pillR = CornerRadii.pill(layout.pillH());
-            GlassRenderer.drawRoundedRect(
-                    gui, layout.modePillX(), headerScreenY, layout.modePillW(), layout.pillH(), pillR,
-                    ColorMath.withAlphaF(modeAccent, hoverMode ? 0.24f : 0.14f),
-                    ColorMath.withAlphaF(modeAccent, hoverMode ? 0.88f : 0.52f),
-                    0.9f
-            );
-            if (hoverMode) {
-                GlassRenderer.drawSpotlightBorder(
-                        gui, layout.modePillX(), headerScreenY, layout.modePillW(), layout.pillH(), pillR,
-                        mouseX, mouseY, modeAccent, 0.85f
-                );
-            }
             float pillTextY = headerScreenY + (layout.pillH() - CpucFonts.lineHeight() * 0.74f) * 0.5f + 0.5f;
-            CpucFonts.drawCentered(
-                    gui, CpucFonts.Face.MONO, layout.modePillText(),
-                    layout.modePillX() + layout.modePillW() * 0.5f, pillTextY, 0.74f,
-                    hoverMode ? theme.textPrimary() : theme.textSecondary(), false
-            );
-
-            // Reset PBs small danger pill
             boolean hoverReset = allowHover && UiDraw.isInside(
                     mouseX, mouseY, layout.resetPillX(), headerScreenY, layout.resetPillW(), layout.pillH()
             );
@@ -1252,37 +1228,68 @@ public final class ClickGuiScreen extends Screen {
                     hoverReset ? 0xFFFFE4E9 : UiDraw.COLOR_CRIMSON, false
             );
 
-            // Drill launcher buttons
-            HotkeyAnchorDrillModule.DrillMode activeMode = hotkeyDrill != null ? hotkeyDrill.getDrillMode() : null;
-            String[] labels = {"Anchor Spam", "Crystal 2x", "Re-Totem Flow", "Mixed CPvP", "Flash Reflex", "Stop Drill"};
-            boolean[] actives = {
-                    hotkeyRunning && activeMode == HotkeyAnchorDrillModule.DrillMode.ANCHOR_SPAM,
-                    hotkeyRunning && activeMode == HotkeyAnchorDrillModule.DrillMode.CRYSTAL_DOUBLE_TAP,
-                    hotkeyRunning && activeMode == HotkeyAnchorDrillModule.DrillMode.RE_TOTEM_FLOW,
-                    hotkeyRunning && activeMode == HotkeyAnchorDrillModule.DrillMode.MIXED_CPVP,
-                    flashRunning,
+            // Row 1: Training Mode buttons
+            QuickTotemModule.PracticeMode activeTotemMode = quickTotem != null ? quickTotem.getPracticeMode() : null;
+            boolean anchorModeActive = arena.getArenaMode() == PracticeArenaManager.ArenaMode.QUICK_ANCHOR
+                    && !totemRunning && quickAnchor != null && quickAnchor.isEnabled();
+            String[] modeLabels = {"Quick Anchor", "Offhand Totem", "Double-Hand", "Escalating", "Stop"};
+            boolean[] modeActives = {
+                    anchorModeActive,
+                    totemRunning && activeTotemMode == QuickTotemModule.PracticeMode.OFFHAND_RETOTEM,
+                    totemRunning && activeTotemMode == QuickTotemModule.PracticeMode.DOUBLE_HAND,
+                    totemRunning && activeTotemMode == QuickTotemModule.PracticeMode.ESCALATING,
                     false
             };
 
-            for (int i = 0; i < layout.drillBtnCount(); i++) {
-                float bx = layout.drillBtnX(i);
-                float by = bodyY + layout.drillBtnY(i) - scroll;
-                boolean isStop = (i == 5);
-                boolean hovered = allowHover && UiDraw.isInside(mouseX, mouseY, bx, by, layout.btnW(), layout.btnH());
-                IconId btnIcon = (isStop && layout.btnW() >= 84.0f) ? IconId.CLOSE : null;
+            for (int i = 0; i < layout.modeBtnCount(); i++) {
+                float bx = layout.modeBtnX(i);
+                float by = bodyY + layout.modeBtnY(i) - scroll;
+                boolean isStop = (i == 4);
+                boolean hovered = allowHover && UiDraw.isInside(mouseX, mouseY, bx, by, layout.modeBtnW(), layout.btnH());
+                IconId btnIcon = (isStop && layout.modeBtnW() >= 76.0f) ? IconId.CLOSE : null;
                 UiDraw.drawGlassButton(
-                        gui, bx, by, layout.btnW(), layout.btnH(),
-                        labels[i], btnIcon, hovered, actives[i], isStop,
+                        gui, bx, by, layout.modeBtnW(), layout.btnH(),
+                        modeLabels[i], btnIcon, hovered, modeActives[i], isStop,
                         mouseX, mouseY, theme, style
                 );
-                if (actives[i]) {
+                if (modeActives[i]) {
                     GlassRenderer.drawDiamondAccent(
-                            gui, bx + 7.5f, by + layout.btnH() * 0.5f, 4.6f, theme.accentPrimary()
+                            gui, bx + 7.5f, by + layout.btnH() * 0.5f, 4.4f, theme.accentPrimary()
                     );
                 }
             }
 
-            // Singleplayer arena tip line
+            // Row 2: Practice Arena Controls (Target Bot, Auto-Pop, Restock, Save Kit, Reset Arena)
+            float arenaHdrY = bodyY + layout.arenaHeaderY() - scroll;
+            CpucFonts.drawKicker(gui, "PRACTICE ARENA CONTROLS", layout.contentX(), arenaHdrY, theme.accentSecondary(), 0.64f);
+
+            String[] arenaLabels = {
+                    "Bot: " + arena.getBotMode().displayName(),
+                    arena.isAutoPopPressure() ? "Auto-Pop: ON" : "Auto-Pop: OFF",
+                    arena.isAutoRestock() ? "Restock: ON" : "Restock: OFF",
+                    arena.hasSavedHotbarLayout() ? "Save Kit ✓" : "Save Kit",
+                    "Reset Arena"
+            };
+            boolean[] arenaActives = {
+                    arena.getBotMode() != PracticeArenaManager.BotMode.OFF,
+                    arena.isAutoPopPressure(),
+                    arena.isAutoRestock(),
+                    arena.hasSavedHotbarLayout(),
+                    false
+            };
+
+            for (int i = 0; i < layout.arenaBtnCount(); i++) {
+                float bx = layout.arenaBtnX(i);
+                float by = bodyY + layout.arenaBtnY(i) - scroll;
+                boolean hovered = allowHover && UiDraw.isInside(mouseX, mouseY, bx, by, layout.arenaBtnW(), layout.btnH());
+                UiDraw.drawGlassButton(
+                        gui, bx, by, layout.arenaBtnW(), layout.btnH(),
+                        arenaLabels[i], null, hovered, arenaActives[i], false,
+                        mouseX, mouseY, theme, style
+                );
+            }
+
+            // Status tip line
             float tipScreenY = bodyY + layout.tipTop() - scroll;
             for (int li = 0; li < layout.tipLines().size(); li++) {
                 CpucFonts.drawScaled(
@@ -1297,162 +1304,6 @@ public final class ClickGuiScreen extends Screen {
         if (modHeaderY + 14.0f >= bodyY && modHeaderY <= bodyY + bodyH) {
             CpucFonts.drawKicker(gui, "MODULES", layout.leftX() + 2.0f, modHeaderY, theme.accentPrimary(), 0.70f);
         }
-    }
-
-    private float renderTrainingMatchHistory(
-            GuiGraphicsExtractor gui,
-            float leftX,
-            float unscrolledTop,
-            float innerW,
-            float scroll,
-            int mouseX, int mouseY,
-            boolean allowHover,
-            Theme theme
-    ) {
-        List<TrainingStatsStore.MatchSummaryRecord> matches = TrainingStatsStore.getInstance().getRecentMatches();
-        int rowCount = Math.min(TrainingStatsStore.MAX_RECENT_MATCHES, matches.size());
-
-        float padX = 10.0f;
-        float padY = 9.0f;
-        float headerH = 14.0f;
-        float colHeaderH = 15.0f;
-        float rowH = 19.0f;
-        float rowGap = 2.0f;
-        float tableW = Math.max(80.0f, innerW - padX * 2.0f);
-
-        String emptyText = "Play a duel on PvPHQ / MCPvP / Hypixel to log your first match breakdown.";
-        float emptyScale = 0.80f;
-        List<String> emptyLines = rowCount == 0
-                ? wrapLines(CpucFonts.Face.UI, emptyText, Math.max(40.0f, (tableW - 8.0f) / emptyScale), 2)
-                : List.of();
-        float dataH = rowCount == 0
-                ? Math.max(32.0f, emptyLines.size() * 11.0f + 16.0f)
-                : (rowCount * rowH + Math.max(0, rowCount - 1) * rowGap);
-        float cardH = padY + headerH + colHeaderH + 4.0f + dataH + padY;
-
-        float cardY = bodyY + unscrolledTop - scroll;
-        if (cardY + cardH >= bodyY - 8.0f && cardY <= bodyY + bodyH + 8.0f) {
-            CornerRadii cardR = CornerRadii.uniform(theme.cornerRadius());
-            GlassRenderer.drawRoundedRect(
-                    gui, leftX, cardY, innerW, cardH, cardR,
-                    ColorMath.withAlphaF(theme.glassBaseColor(), 0.56f),
-                    ColorMath.withAlphaF(0xFFFFFFFF, 0.14f), 0.9f
-            );
-
-            // Header kicker + match count
-            float tableX = leftX + padX;
-            CpucFonts.drawKicker(gui, "MATCH HISTORY (LAST 20)", tableX, cardY + padY, theme.accentSecondary(), 0.68f);
-            if (rowCount > 0) {
-                String countBadge = rowCount + (rowCount == 1 ? " MATCH" : " MATCHES");
-                float countW = CpucFonts.scaledWidth(CpucFonts.Face.MONO, countBadge, 0.72f);
-                CpucFonts.drawScaled(
-                        gui, CpucFonts.Face.MONO, countBadge,
-                        tableX + tableW - countW, cardY + padY, 0.72f, theme.textMuted(), false
-                );
-            }
-
-            // Column headers (ACC, CRITS, CRYSTAL, ANCHOR, TOTEM, COMBO, POPS)
-            String[] cols = {"ACC", "CRITS", "CRYSTAL", "ANCHOR", "TOTEM", "COMBO", "POPS"};
-            float[] weights = {0.14f, 0.14f, 0.16f, 0.16f, 0.16f, 0.12f, 0.12f};
-            float[] colX = new float[cols.length];
-            float[] colW = new float[cols.length];
-            float cursor = tableX;
-            for (int c = 0; c < cols.length; c++) {
-                colX[c] = cursor;
-                colW[c] = tableW * weights[c];
-                cursor += colW[c];
-            }
-
-            float colY = cardY + padY + headerH;
-            float colScale = tableW < 340.0f ? 0.64f : 0.72f;
-            for (int c = 0; c < cols.length; c++) {
-                CpucFonts.drawScaled(
-                        gui, CpucFonts.Face.MONO, cols[c],
-                        colX[c] + 4.0f, colY + 2.0f, colScale, theme.textMuted(), false
-                );
-            }
-
-            // Hairline divider under column headers
-            GlassRenderer.drawRoundedRect(
-                    gui, tableX, colY + colHeaderH - 1.0f, tableW, 1.0f, 0.5f,
-                    ColorMath.withAlphaF(0xFFFFFFFF, 0.10f)
-            );
-
-            float rowsStartY = colY + colHeaderH + 4.0f;
-            if (rowCount == 0) {
-                float textBlockH = emptyLines.size() * 11.0f;
-                float emptyStartY = rowsStartY + (dataH - textBlockH) * 0.5f;
-                for (int li = 0; li < emptyLines.size(); li++) {
-                    CpucFonts.drawCentered(
-                            gui, CpucFonts.Face.UI, emptyLines.get(li),
-                            tableX + tableW * 0.5f, emptyStartY + li * 11.0f,
-                            emptyScale, theme.textMuted(), false
-                    );
-                }
-            } else {
-                float cellScale = tableW < 340.0f ? 0.68f : 0.78f;
-                float cellTextOffsetY = (rowH - CpucFonts.lineHeight() * cellScale) * 0.5f + 0.5f;
-                CornerRadii rowR = CornerRadii.uniform(4.5f);
-
-                for (int r = 0; r < rowCount; r++) {
-                    float ry = rowsStartY + r * (rowH + rowGap);
-                    if (ry + rowH < bodyY - 4.0f || ry > bodyY + bodyH + 4.0f) {
-                        continue;
-                    }
-                    TrainingStatsStore.MatchSummaryRecord rec = matches.get(r);
-                    boolean rowHovered = allowHover && UiDraw.isInside(mouseX, mouseY, tableX, ry, tableW, rowH);
-                    int rowFill;
-                    if (rowHovered) {
-                        rowFill = ColorMath.withAlphaF(theme.accentPrimary(), 0.13f);
-                    } else if (r % 2 == 0) {
-                        rowFill = ColorMath.withAlphaF(0xFFFFFFFF, 0.045f);
-                    } else {
-                        rowFill = ColorMath.withAlphaF(theme.glassBaseColor(), 0.30f);
-                    }
-                    GlassRenderer.drawRoundedRect(
-                            gui, tableX, ry, tableW, rowH, rowR,
-                            rowFill,
-                            rowHovered ? ColorMath.withAlphaF(theme.accentPrimary(), 0.32f) : 0,
-                            rowHovered ? 0.8f : 0.0f
-                    );
-
-                    String accStr = (rec.totalHits() == 0 && rec.hitAccuracyPct() <= 0.0)
-                            ? "--"
-                            : String.format(Locale.ROOT, tableW < 340.0f ? "%.0f%%" : "%.1f%%", rec.hitAccuracyPct());
-                    String critStr = (tableW >= 360.0f && rec.totalHits() > 0)
-                            ? (rec.critCount() + "/" + rec.totalHits())
-                            : String.valueOf(rec.critCount());
-                    String crystalStr = formatAvgMsOrDash(rec.avgCrystalMs());
-                    String anchorStr = formatAvgMsOrDash(rec.avgAnchorMs());
-                    String totemStr = formatAvgMsOrDash(rec.avgReTotemMs());
-                    String comboStr = rec.maxCombo() > 0 ? (rec.maxCombo() + "x") : "--";
-                    String popsStr = String.valueOf(rec.totemsPopped());
-
-                    String[] vals = {accStr, critStr, crystalStr, anchorStr, totemStr, comboStr, popsStr};
-                    int[] colors = {
-                            rec.hitAccuracyPct() >= 70.0 ? UiDraw.COLOR_EMERALD
-                                    : ("--".equals(accStr) ? theme.textMuted() : theme.textPrimary()),
-                            rec.critCount() > 0 ? theme.textPrimary() : theme.textMuted(),
-                            rec.avgCrystalMs() > 0.0 ? theme.accentPrimary() : theme.textMuted(),
-                            rec.avgAnchorMs() > 0.0 ? theme.accentPrimary() : theme.textMuted(),
-                            rec.avgReTotemMs() > 0.0 ? theme.accentSecondary() : theme.textMuted(),
-                            rec.maxCombo() >= 5 ? UiDraw.COLOR_AMBER
-                                    : (rec.maxCombo() > 0 ? theme.textPrimary() : theme.textMuted()),
-                            rec.totemsPopped() > 0 ? UiDraw.COLOR_CRIMSON : theme.textMuted()
-                    };
-
-                    for (int c = 0; c < vals.length; c++) {
-                        String cell = UiDraw.truncate(CpucFonts.Face.MONO, vals[c], Math.max(12.0f, (colW[c] - 6.0f) / cellScale));
-                        CpucFonts.drawScaled(
-                                gui, CpucFonts.Face.MONO, cell,
-                                colX[c] + 4.0f, ry + cellTextOffsetY, cellScale, colors[c], false
-                        );
-                    }
-                }
-            }
-        }
-
-        return unscrolledTop + cardH;
     }
 
     private List<KeybindManager.KeybindEntry> getFilteredKeybindEntries() {
@@ -2373,11 +2224,9 @@ public final class ClickGuiScreen extends Screen {
     private boolean handleModulesClick(double mx, double my, int button, float scroll) {
         float modulesStartY = 4.0f;
         if (isTrainingDashboardActive()) {
-            HotkeyAnchorDrillModule hotkeyDrill = getHotkeyDrillModule();
-            ReTotemTrainerModule reTotem = getReTotemModule();
-            boolean anyRunning = (hotkeyDrill != null && hotkeyDrill.isDrillRunning())
-                    || (reTotem != null && reTotem.isDrillActive());
-            TrainingLabLayout layout = computeTrainingLabLayout(hotkeyDrill, anyRunning);
+            QuickTotemModule quickTotem = getQuickTotemModule();
+            boolean totemRunning = quickTotem != null && quickTotem.isPracticeRunning();
+            TrainingLabLayout layout = computeTrainingLabLayout(totemRunning);
             modulesStartY = layout.modulesGridTop();
 
             if (button == 0) {
@@ -2388,24 +2237,19 @@ public final class ClickGuiScreen extends Screen {
                     showToast("Cleared all Training Personal Bests", false);
                     return true;
                 }
-                if (UiDraw.isInside(mx, my, layout.modePillX(), headerScreenY, layout.modePillW(), layout.pillH())) {
-                    if (hotkeyDrill != null) {
-                        HotkeyAnchorDrillModule.VerifyMode next =
-                                hotkeyDrill.getVerifyMode() == HotkeyAnchorDrillModule.VerifyMode.KEY_ONLY
-                                        ? HotkeyAnchorDrillModule.VerifyMode.FULL_ACTION
-                                        : HotkeyAnchorDrillModule.VerifyMode.KEY_ONLY;
-                        hotkeyDrill.setVerifyMode(next);
-                        CpucClient.getInstance().saveActiveProfileQuietly();
-                        CpucClient.getInstance().playTactileClick(1.22f);
-                        showToast("Drill Mode: " + next.displayName(), false);
+                for (int i = 0; i < layout.modeBtnCount(); i++) {
+                    float bx = layout.modeBtnX(i);
+                    float by = bodyY + layout.modeBtnY(i) - scroll;
+                    if (UiDraw.isInside(mx, my, bx, by, layout.modeBtnW(), layout.btnH())) {
+                        handleTrainingModeButtonClick(i);
+                        return true;
                     }
-                    return true;
                 }
-                for (int i = 0; i < layout.drillBtnCount(); i++) {
-                    float bx = layout.drillBtnX(i);
-                    float by = bodyY + layout.drillBtnY(i) - scroll;
-                    if (UiDraw.isInside(mx, my, bx, by, layout.btnW(), layout.btnH())) {
-                        handleTrainingDrillButtonClick(i);
+                for (int i = 0; i < layout.arenaBtnCount(); i++) {
+                    float bx = layout.arenaBtnX(i);
+                    float by = bodyY + layout.arenaBtnY(i) - scroll;
+                    if (UiDraw.isInside(mx, my, bx, by, layout.arenaBtnW(), layout.btnH())) {
+                        handlePracticeArenaControlClick(i);
                         return true;
                     }
                 }
@@ -2449,53 +2293,83 @@ public final class ClickGuiScreen extends Screen {
         return false;
     }
 
-    private void handleTrainingDrillButtonClick(int index) {
+    private void handleTrainingModeButtonClick(int index) {
         switch (index) {
-            case 0 -> launchHotkeyDrill(HotkeyAnchorDrillModule.DrillMode.ANCHOR_SPAM, "Anchor Spam");
-            case 1 -> launchHotkeyDrill(HotkeyAnchorDrillModule.DrillMode.CRYSTAL_DOUBLE_TAP, "Crystal 2x");
-            case 2 -> launchHotkeyDrill(HotkeyAnchorDrillModule.DrillMode.RE_TOTEM_FLOW, "Re-Totem Flow");
-            case 3 -> launchHotkeyDrill(HotkeyAnchorDrillModule.DrillMode.MIXED_CPVP, "Mixed CPvP");
-            case 4 -> launchFlashReflexDrill();
-            case 5 -> stopActiveDrills();
+            case 0 -> launchQuickAnchorMode();
+            case 1 -> launchQuickTotemMode(QuickTotemModule.PracticeMode.OFFHAND_RETOTEM, "Offhand Re-Totem");
+            case 2 -> launchQuickTotemMode(QuickTotemModule.PracticeMode.DOUBLE_HAND, "Double-Handing");
+            case 3 -> launchQuickTotemMode(QuickTotemModule.PracticeMode.ESCALATING, "Escalating Speed");
+            case 4 -> stopActiveDrills();
             default -> {
             }
         }
     }
 
-    private void launchHotkeyDrill(HotkeyAnchorDrillModule.DrillMode mode, String label) {
-        HotkeyAnchorDrillModule drill = getHotkeyDrillModule();
-        if (drill == null) {
-            showToast("Hotkey Drill module unavailable", true);
-            return;
+    private void handlePracticeArenaControlClick(int index) {
+        PracticeArenaManager arena = PracticeArenaManager.getInstance();
+        CpucClient client = CpucClient.getInstance();
+        switch (index) {
+            case 0 -> {
+                PracticeArenaManager.BotMode next = arena.cycleBotMode(this.minecraft);
+                client.playTactileClick(1.18f);
+                showToast("Target Bot: " + next.displayName(), false);
+            }
+            case 1 -> {
+                boolean on = arena.toggleAutoPopPressure();
+                client.playTactileClick(on ? 1.25f : 0.96f);
+                showToast(on ? "Real Auto-Pop: ON (Practice World)" : "Real Auto-Pop: OFF", false);
+            }
+            case 2 -> {
+                boolean on = arena.toggleAutoRestock(this.minecraft);
+                client.playTactileClick(on ? 1.22f : 0.96f);
+                showToast(on ? "Auto-Restock: ON (respects your hotbar)" : "Auto-Restock: OFF", false);
+            }
+            case 3 -> {
+                if (arena.saveCurrentHotbarLayout(this.minecraft)) {
+                    client.playTactileClick(1.28f);
+                    showToast("Saved your current hotbar layout!", false);
+                } else {
+                    showToast("Join a world first to save your hotbar", true);
+                }
+            }
+            case 4 -> {
+                if (arena.resetPracticeArena(this.minecraft)) {
+                    client.playTactileClick(1.20f);
+                    showToast("Reset Walled CPvP Arena & Target Bot", false);
+                    if (isInWorld()) {
+                        this.minecraft.gui.setScreen(null);
+                    }
+                } else {
+                    showToast("Launch ⚡ CPvP Practice from Singleplayer first", true);
+                }
+            }
+            default -> {
+            }
         }
-        ReTotemTrainerModule reTotem = getReTotemModule();
-        if (reTotem != null && reTotem.isDrillActive()) {
-            reTotem.stopFlashDrill();
-        }
-        drill.startDrill(mode);
+    }
+
+    private void launchQuickAnchorMode() {
+        PracticeArenaManager.getInstance().applyArenaMode(PracticeArenaManager.ArenaMode.QUICK_ANCHOR, this.minecraft);
         CpucClient.getInstance().markHudLayoutDirty();
         CpucClient.getInstance().playTactileClick(1.28f);
-        showToast("Started " + label + " drill", false);
+        showToast("Quick Anchoring active (free-flow Anchor tracker)", false);
         if (isInWorld()) {
             CpucClient.getInstance().saveActiveProfileQuietly();
             this.minecraft.gui.setScreen(null);
         }
     }
 
-    private void launchFlashReflexDrill() {
-        ReTotemTrainerModule reTotem = getReTotemModule();
-        if (reTotem == null) {
-            showToast("Re-Totem Trainer module unavailable", true);
+    private void launchQuickTotemMode(QuickTotemModule.PracticeMode mode, String label) {
+        QuickTotemModule quickTotem = getQuickTotemModule();
+        if (quickTotem == null) {
+            showToast("Quick Toteming module unavailable", true);
             return;
         }
-        HotkeyAnchorDrillModule drill = getHotkeyDrillModule();
-        if (drill != null && drill.isDrillRunning()) {
-            drill.stopDrill();
-        }
-        reTotem.startFlashDrill();
+        quickTotem.startPractice(mode);
         CpucClient.getInstance().markHudLayoutDirty();
         CpucClient.getInstance().playTactileClick(1.28f);
-        showToast("Started Flash Reflex drill", false);
+        boolean inArena = PracticeArenaManager.getInstance().isCurrentlyInPracticeWorld(this.minecraft);
+        showToast("Started " + label + (inArena ? " (Real Auto-Pop)" : " (Flash Drill)"), false);
         if (isInWorld()) {
             CpucClient.getInstance().saveActiveProfileQuietly();
             this.minecraft.gui.setScreen(null);
@@ -2503,17 +2377,14 @@ public final class ClickGuiScreen extends Screen {
     }
 
     private void stopActiveDrills() {
-        HotkeyAnchorDrillModule drill = getHotkeyDrillModule();
-        if (drill != null && drill.isDrillRunning()) {
-            drill.stopDrill();
+        QuickTotemModule quickTotem = getQuickTotemModule();
+        if (quickTotem != null) {
+            quickTotem.stopPractice();
         }
-        ReTotemTrainerModule reTotem = getReTotemModule();
-        if (reTotem != null && reTotem.isDrillActive()) {
-            reTotem.stopFlashDrill();
-        }
+        PracticeArenaManager.getInstance().setAutoPopPressure(false);
         CpucClient.getInstance().markHudLayoutDirty();
         CpucClient.getInstance().playTactileClick(0.96f);
-        showToast("Stopped active drill", false);
+        showToast("Stopped active totem practice", false);
     }
 
     private boolean handleKeybindsClick(double mx, double my, int button, float scroll) {

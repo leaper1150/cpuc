@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.cpuc.CpucClient;
+import dev.cpuc.core.module.Category;
 import dev.cpuc.core.theme.ThemePresets;
 import dev.cpuc.engine.render.BlurManager;
 import dev.cpuc.modules.system.account.AccountSwitcherScreen;
@@ -49,6 +50,8 @@ public final class CpucSelfTestHarness {
         CAPTURE_SINGLEPLAYER,
         OPEN_KEYBINDS_KEYBOARD,
         CAPTURE_KEYBINDS_KEYBOARD,
+        OPEN_TRAINING_LAB,
+        CAPTURE_TRAINING_LAB,
         FINISH,
         DONE
     }
@@ -184,7 +187,19 @@ public final class CpucSelfTestHarness {
                     }
                 }
                 case CAPTURE_KEYBINDS_KEYBOARD -> {
-                    grabScreenshot(mc, "08_keybinds_keyboard.png", Stage.FINISH);
+                    grabScreenshot(mc, "08_keybinds_keyboard.png", Stage.OPEN_TRAINING_LAB);
+                }
+                case OPEN_TRAINING_LAB -> {
+                    if (ticksInStage == 1) {
+                        ClickGuiScreen gui = new ClickGuiScreen(new CpucTitleScreen());
+                        gui.selectCategory(Category.TRAINING);
+                        mc.gui.setScreen(gui);
+                    } else if (ticksInStage >= 24) {
+                        transition(Stage.CAPTURE_TRAINING_LAB);
+                    }
+                }
+                case CAPTURE_TRAINING_LAB -> {
+                    grabScreenshot(mc, "09_training_lab.png", Stage.FINISH);
                 }
                 case FINISH -> {
                     writeReport(mc);

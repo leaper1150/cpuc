@@ -1,9 +1,7 @@
 package dev.cpuc.mixin.training;
 
 import dev.cpuc.CpucClient;
-import dev.cpuc.modules.training.AimAnalyticsMatchSummaryModule;
-import dev.cpuc.modules.training.CrystalAnchorTimerModule;
-import dev.cpuc.modules.training.HotkeyAnchorDrillModule;
+import dev.cpuc.modules.training.QuickAnchorModule;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -22,22 +20,22 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Minimal, non-destructive observer on {@link MultiPlayerGameMode#useItemOn} that reports
- * real player Obsidian/Crystal/Anchor placements, Glowstone charges, and Anchor detonations
- * to CPUC's Crystal PvP Training Suite.
+ * Bulletproof, non-destructive observer on {@link MultiPlayerGameMode#useItemOn} that reports
+ * real player Respawn Anchor placements, Glowstone charges, wasted-glowstone double-clicks,
+ * and safe-slot detonations to {@link QuickAnchorModule}.
+ * <p>
+ * Handles standing and sneaking, offhand Totems, and rapid 1-tick place -> charge -> detonate
+ * chains cleanly by checking both pre- and post-interaction block states.
  */
 @Mixin(MultiPlayerGameMode.class)
 public abstract class TrainingActionMixin {
     @Unique private boolean cpuc$preValid;
     @Unique private boolean cpuc$preClickedAnchor;
-    @Unique private boolean cpuc$preClickedCrystalBase;
     @Unique private int cpuc$preAnchorCharge;
-    @Unique private boolean cpuc$preHeldObsidian;
-    @Unique private boolean cpuc$preHeldCrystal;
     @Unique private boolean cpuc$preHeldAnchor;
     @Unique private boolean cpuc$preHeldGlowstone;
-    @Unique private long cpuc$preClickedPosKey;
-    @Unique private long cpuc$prePlacedPosKey;
+    @Unique private BlockPos cpuc$preClickedPos;
+    @Unique private BlockPos cpuc$prePlacedPos;
 
     @Inject(
         method = "useItemOn(Lnet/minecraft/client/player/LocalPlayer;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;",
@@ -53,23 +51,25 @@ public abstract class TrainingActionMixin {
         if (player == null || hitResult == null || player.level() == null || CpucClient.getInstance() == null) {
             return;
         }
+        QuickAnchorModule anchor = QuickAnchorModule.getActive();
+        if (anchor == null || !anchor.isEnabled()) {
+            return;
+        }
+
         ItemStack held = player.getItemInHand(hand);
         BlockPos clickedPos = hitResult.getBlockPos();
         BlockState clickedState = player.level().getBlockState(clickedPos);
         BlockPos placedPos = clickedPos.relative(hitResult.getDirection());
 
         cpuc$preClickedAnchor = clickedState.is(Blocks.RESPAWN_ANCHOR);
-        cpuc$preClickedCrystalBase = clickedState.is(Blocks.OBSIDIAN) || clickedState.is(Blocks.BEDROCK);
         cpuc$preAnchorCharge = cpuc$preClickedAnchor && clickedState.hasProperty(RespawnAnchorBlock.CHARGE)
             ? clickedState.getValue(RespawnAnchorBlock.CHARGE)
             : 0;
 
-        cpuc$preHeldObsidian = held.is(Items.OBSIDIAN);
-        cpuc$preHeldCrystal = held.is(Items.END_CRYSTAL);
         cpuc$preHeldAnchor = held.is(Items.RESPAWN_ANCHOR);
         cpuc$preHeldGlowstone = held.is(Items.GLOWSTONE);
-        cpuc$preClickedPosKey = clickedPos.asLong();
-        cpuc$prePlacedPosKey = placedPos.asLong();
+        cpuc$preClickedPos = clickedPos;
+        cpuc$prePlacedPos = placedPos;
         cpuc$preValid = true;
     }
 
@@ -83,91 +83,56 @@ public abstract class TrainingActionMixin {
         BlockHitResult hitResult,
         CallbackInfoReturnable<InteractionResult> cir
     ) {
-        if (!cpuc$preValid) {
+        if (!cpuc$preValid || player == null || player.level() == null) {
+            cpuc$preValid = false;
             return;
         }
         cpuc$preValid = false;
 
+        QuickAnchorModule anchor = QuickAnchorModule.getActive();
+        if (anchor == null || !anchor.isEnabled()) {
+            return;
+        }
+
         InteractionResult result = cir.getReturnValue();
         boolean consumed = result != null && result.consumesAction();
 
-        // Notify AimAnalytics so block-use arm swings aren't counted as missed melee swings
-        if (consumed) {
-            AimAnalyticsMatchSummaryModule aim = AimAnalyticsMatchSummaryModule.getActive();
-            if (aim != null) {
-                aim.onBlockInteract();
-            }
-        }
-
-        CrystalAnchorTimerModule timer = CrystalAnchorTimerModule.getActive();
-        HotkeyAnchorDrillModule drill = HotkeyAnchorDrillModule.getActive();
-        boolean timerActive = timer != null && timer.isEnabled();
-        boolean drillActive = drill != null && drill.isDrillRunning();
-        if (!timerActive && !drillActive) {
-            return;
-        }
-
         // 1. Interacting with an existing Respawn Anchor
-        if (cpuc$preClickedAnchor && !player.isShiftKeyDown()) {
+        if (cpuc$preClickedAnchor) {
+            BlockState postClicked = player.level().getBlockState(cpuc$preClickedPos);
+            int postCharge = postClicked.is(Blocks.RESPAWN_ANCHOR) && postClicked.hasProperty(RespawnAnchorBlock.CHARGE)
+                ? postClicked.getValue(RespawnAnchorBlock.CHARGE)
+                : -1;
+
             if (cpuc$preHeldGlowstone) {
-                if (cpuc$preAnchorCharge == 0 && consumed) {
-                    if (timerActive) {
-                        timer.onAnchorCharged(cpuc$preClickedPosKey);
-                    }
-                    if (drillActive) {
-                        drill.onAnchorChargedAction(0);
-                    }
-                } else if (cpuc$preAnchorCharge > 0) {
-                    // Clicking an already-charged anchor with Glowstone (double-charge or detonate with glowstone)
-                    if (drillActive) {
-                        drill.onAnchorChargedAction(cpuc$preAnchorCharge);
-                    }
+                // Only count as anchor charge if charge actually increased or interaction was consumed while not sneaking-placing
+                if (cpuc$preAnchorCharge == 0 && (postCharge > 0 || (consumed && !player.isShiftKeyDown()))) {
+                    anchor.onAnchorCharged(cpuc$preClickedPos.asLong(), 0);
+                    return;
+                } else if (cpuc$preAnchorCharge > 0 && (postCharge > cpuc$preAnchorCharge || (!player.isShiftKeyDown() && consumed))) {
+                    // Clicked an already-charged anchor with Glowstone -> wasted glowstone warning!
+                    anchor.onAnchorCharged(cpuc$preClickedPos.asLong(), cpuc$preAnchorCharge);
+                    return;
                 }
-                return;
-            } else if (cpuc$preAnchorCharge > 0 && consumed) {
-                if (timerActive) {
-                    timer.onAnchorDetonated(cpuc$preClickedPosKey);
+            } else if (cpuc$preAnchorCharge > 0) {
+                // Non-glowstone right-click on a charged anchor:
+                // Detonates in Overworld/End (even when sneaking if not placing a block, or whenever consumed/anchor vanished)
+                boolean anchorVanished = !postClicked.is(Blocks.RESPAWN_ANCHOR);
+                boolean placedBlockWhileSneaking = player.isShiftKeyDown()
+                    && !player.level().getBlockState(cpuc$prePlacedPos).isAir()
+                    && !anchorVanished;
+                if ((consumed || anchorVanished) && !placedBlockWhileSneaking) {
+                    anchor.onAnchorDetonated(cpuc$preClickedPos.asLong());
+                    return;
                 }
-                if (drillActive) {
-                    drill.onAnchorDetonatedAction(false);
-                }
-                return;
             }
         }
 
-        if (!consumed) {
-            return;
-        }
-
-        // 2. End Crystal placed on Obsidian or Bedrock
-        if (cpuc$preHeldCrystal && cpuc$preClickedCrystalBase) {
-            if (timerActive) {
-                timer.onCrystalPlaced(cpuc$preClickedPosKey);
-            }
-            if (drillActive) {
-                drill.onCrystalPlacedAction();
-            }
-            return;
-        }
-
-        // 3. Obsidian placed
-        if (cpuc$preHeldObsidian) {
-            if (timerActive) {
-                timer.onObsidianPlaced(cpuc$prePlacedPosKey);
-            }
-            if (drillActive) {
-                drill.onObsidianPlacedAction();
-            }
-            return;
-        }
-
-        // 4. Respawn Anchor placed
+        // 2. Respawn Anchor placed (checks both consumed result and post-state at placedPos)
         if (cpuc$preHeldAnchor) {
-            if (timerActive) {
-                timer.onAnchorPlaced(cpuc$prePlacedPosKey);
-            }
-            if (drillActive) {
-                drill.onAnchorPlacedAction();
+            boolean nowAnchor = player.level().getBlockState(cpuc$prePlacedPos).is(Blocks.RESPAWN_ANCHOR);
+            if (consumed || nowAnchor) {
+                anchor.onAnchorPlaced(cpuc$prePlacedPos.asLong());
             }
         }
     }

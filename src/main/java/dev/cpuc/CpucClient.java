@@ -22,8 +22,9 @@ import dev.cpuc.modules.hud.M1HudModules;
 import dev.cpuc.modules.hud.ext.M2HudModules;
 import dev.cpuc.modules.qol.M2QolModules;
 import dev.cpuc.modules.system.M3SystemModules;
-import dev.cpuc.modules.training.HotkeyAnchorDrillModule;
-import dev.cpuc.modules.training.ReTotemTrainerModule;
+import dev.cpuc.modules.training.PracticeArenaManager;
+import dev.cpuc.modules.training.QuickAnchorModule;
+import dev.cpuc.modules.training.QuickTotemModule;
 import dev.cpuc.modules.training.TrainingModules;
 import dev.cpuc.modules.visuals.M1VisualsClarityModules;
 import dev.cpuc.modules.visuals.ext.M2VisualsModules;
@@ -170,25 +171,36 @@ public final class CpucClient implements ClientModInitializer {
                 }
                 case START_DRILL -> {
                     String target = step.targetId().toUpperCase(java.util.Locale.ROOT);
-                    if ("FLASH_REFLEX".equals(target)) {
-                        moduleManager.getByClass(ReTotemTrainerModule.class).ifPresent(m -> {
-                            m.setEnabled(true);
-                            if (m.isDrillActive()) {
-                                m.stopFlashDrill();
+                    Minecraft mc = Minecraft.getInstance();
+                    if ("QUICK_ANCHOR".equals(target) || "ANCHOR_SPAM".equals(target)) {
+                        moduleManager.getByClass(QuickAnchorModule.class).ifPresent(m -> {
+                            m.toggle();
+                            if (m.isEnabled()) {
+                                PracticeArenaManager.getInstance().applyArenaMode(PracticeArenaManager.ArenaMode.QUICK_ANCHOR, mc);
+                            }
+                        });
+                    } else if ("DOUBLE_HAND".equals(target)) {
+                        moduleManager.getByClass(QuickTotemModule.class).ifPresent(m -> {
+                            if (m.isPracticeRunning() && m.getPracticeMode() == QuickTotemModule.PracticeMode.DOUBLE_HAND) {
+                                m.stopPractice();
                             } else {
-                                m.startFlashDrill();
+                                m.startPractice(QuickTotemModule.PracticeMode.DOUBLE_HAND);
+                            }
+                        });
+                    } else if ("ESCALATING_TOTEM".equals(target)) {
+                        moduleManager.getByClass(QuickTotemModule.class).ifPresent(m -> {
+                            if (m.isPracticeRunning() && m.getPracticeMode() == QuickTotemModule.PracticeMode.ESCALATING) {
+                                m.stopPractice();
+                            } else {
+                                m.startPractice(QuickTotemModule.PracticeMode.ESCALATING);
                             }
                         });
                     } else {
-                        moduleManager.getByClass(HotkeyAnchorDrillModule.class).ifPresent(m -> {
-                            try {
-                                HotkeyAnchorDrillModule.DrillMode mode = HotkeyAnchorDrillModule.DrillMode.valueOf(target);
-                                if (m.isDrillRunning() && m.getDrillMode() == mode) {
-                                    m.stopDrill();
-                                } else {
-                                    m.startDrill(mode);
-                                }
-                            } catch (IllegalArgumentException ignored) {
+                        moduleManager.getByClass(QuickTotemModule.class).ifPresent(m -> {
+                            if (m.isPracticeRunning() && m.getPracticeMode() == QuickTotemModule.PracticeMode.OFFHAND_RETOTEM) {
+                                m.stopPractice();
+                            } else {
+                                m.startPractice(QuickTotemModule.PracticeMode.OFFHAND_RETOTEM);
                             }
                         });
                     }

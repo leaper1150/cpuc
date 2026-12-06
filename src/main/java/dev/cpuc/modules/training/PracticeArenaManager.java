@@ -17,7 +17,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -30,14 +29,15 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -69,50 +69,97 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * 1-Click CPvP Practice World Generator + Integrated-Server Arena Bootstrapper +
- * Auto-Restock Kit + Auto-Re-Toteming Practice Dummy + Optional Auto-Pop Pressure Mode.
- * <p>
- * <b>STRICTLY SINGLEPLAYER / INTEGRATED SERVER ONLY:</b> Every live loop check verifies
- * {@code mc.hasSingleplayerServer() && mc.getSingleplayerServer() != null} and only operates
- * inside explicitly marked CPUC Practice Worlds persisted in {@code <configDir>/practice_worlds.json}.
- * 100% inert on multiplayer servers and regular survival worlds.
+ * 1-Click Enclosed Walled CPvP Practice Arena Manager:
+ * <ul>
+ *   <li><b>Indestructible Enclosed Arena</b>: 33x33 blast-proof Obsidian &amp; Reinforced Deepslate
+ *       walled duel box with Crying Obsidian trim &amp; recessed Sea Lantern strips (hides flat grass).</li>
+ *   <li><b>Moving Target Bot</b>: {@link BotMode#STRAFE} (active PvP strafing, spacing, jumping &amp;
+ *       auto-re-toteming), {@link BotMode#STAND} (stationary pad target), or {@link BotMode#OFF}.</li>
+ *   <li><b>Hotbar-Respecting Auto-Restock</b>: Never rearranges your hotbar; refills your chosen slots
+ *       in-place + supports saving your exact personal hotbar layout.</li>
+ *   <li><b>Real Auto-Pop &amp; Double-Pop Pressure</b>: Synchronized with {@link QuickTotemModule}
+ *       for Offhand Re-Totem, Double-Handing (with rapid 2nd pop follow-up), and Escalating Speed.</li>
+ * </ul>
+ * <b>STRICTLY SINGLEPLAYER / INTEGRATED SERVER ONLY.</b> 100% inert on multiplayer servers.
  */
 public final class PracticeArenaManager {
     public static final String DEFAULT_PRACTICE_WORLD_ID = "cpuc_practice_arena";
     public static final String DEFAULT_PRACTICE_WORLD_NAME = "CPUC Practice Arena";
     public static final String FILE_NAME = "practice_worlds.json";
     public static final String ARENA_META_FILE = "cpuc_arena_meta.txt";
+    public static final int ARENA_SCHEMA_VERSION = 2;
     public static final String DUMMY_TAG = "cpuc_practice_dummy";
-    public static final String DUMMY_NAME = "CPUC Practice Dummy";
+    public static final String DUMMY_NAME = "CPUC Target Bot";
 
-    public static final int ARENA_HALF_SIZE = 12; // -12..+12 => 25x25 arena
+    public static final int ARENA_HALF_SIZE = 16; // -16..+16 => 33x33 walled arena, 31x31 interior
+    public static final int ARENA_WALL_HEIGHT = 12;
     public static final double PLAYER_SPAWN_X = 0.5;
-    public static final double PLAYER_SPAWN_Z = -4.5;
+    public static final double PLAYER_SPAWN_Z = -6.5;
     public static final double DUMMY_SPAWN_X = 0.5;
-    public static final double DUMMY_SPAWN_Z = 2.5;
+    public static final double DUMMY_SPAWN_Z = 4.5;
     public static final long ARENA_AFTERNOON_TIME = 6000L;
 
-    private static final int RESTOCK_INTERVAL_TICKS = 20;
-    private static final int DUMMY_INTERVAL_TICKS = 10;
-    private static final long AUTO_POP_MIN_TICKS = 80L;  // 4.0s
-    private static final long AUTO_POP_MAX_TICKS = 140L; // 7.0s
-    private static final long DUMMY_HEAL_DELAY_TICKS = 10L; // 0.5s after pop before resetting HP
-    private static final int MIN_SPARE_TOTEMS = 8;
+    private static final int RESTOCK_INTERVAL_TICKS = 15;
+    private static final long AUTO_POP_MIN_TICKS = 40L;   // 2.0s
+    private static final long AUTO_POP_MAX_TICKS = 96L;   // 4.8s
+    private static final long DOUBLE_POP_MIN_TICKS = 12L; // 0.60s
+    private static final long DOUBLE_POP_MAX_TICKS = 19L; // 0.95s
+    private static final long DUMMY_HEAL_DELAY_TICKS = 8L;
+    private static final int MIN_SPARE_TOTEMS = 10;
 
     private static final Logger LOGGER = LoggerFactory.getLogger("CPUC-Practice");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+
+    public enum BotMode {
+        STRAFE("Strafe"),
+        STAND("Stand"),
+        OFF("Off");
+
+        private final String displayName;
+
+        BotMode(String displayName) {
+            this.displayName = displayName;
+        }
+
+        public String displayName() {
+            return displayName;
+        }
+
+        public BotMode next() {
+            BotMode[] values = values();
+            return values[(ordinal() + 1) % values.length];
+        }
+    }
+
+    public enum ArenaMode {
+        QUICK_ANCHOR("Quick Anchor"),
+        QUICK_TOTEM("Quick Totem"),
+        FREE_PRACTICE("Free Practice");
+
+        private final String displayName;
+
+        ArenaMode(String displayName) {
+            this.displayName = displayName;
+        }
+
+        public String displayName() {
+            return displayName;
+        }
+    }
 
     private static volatile PracticeArenaManager instance;
 
     private final Path configFile;
     private final Set<String> practiceWorldIds = new LinkedHashSet<>();
 
-    // User-toggleable Practice Arena features (persisted in practice_worlds.json)
+    // User-configurable persisted settings
     private volatile boolean autoRestock = true;
-    private volatile boolean autoDummy = true;
+    private volatile BotMode botMode = BotMode.STRAFE;
+    private volatile ArenaMode arenaMode = ArenaMode.FREE_PRACTICE;
     private volatile boolean autoPopPressure = false;
+    private final List<String> savedHotbarItems = new ArrayList<>(); // 9 entries of item IDs (or "")
 
-    // Runtime singleplayer session state (client-side tick tracking)
+    // Runtime singleplayer client-tick tracking
     private boolean bound = false;
     private String activeSessionWorldId = null;
     private volatile boolean sessionBootstrapped = false;
@@ -120,21 +167,22 @@ public final class PracticeArenaManager {
     private volatile int cachedFloorY = -61;
     private long sessionTickCounter = 0L;
     private long nextAutoPopTick = -1L;
+    private long pendingDoublePopTick = -1L;
+    private int lastKnownHotbarTotemSlot = 8;
 
     // Integrated-server thread state
     private final AtomicBoolean bootstrapInFlight = new AtomicBoolean(false);
-    private final AtomicBoolean maintenanceInFlight = new AtomicBoolean(false);
+    private final AtomicBoolean serverTickInFlight = new AtomicBoolean(false);
     private long dummyHealAtGameTime = -1L;
+    private int botStrafeDir = 1;
+    private long botNextStrafeFlipTick = 0L;
+    private long botNextJumpTick = 0L;
 
     private PracticeArenaManager(Path configDir) {
         this.configFile = configDir != null ? configDir.resolve(FILE_NAME) : null;
         this.practiceWorldIds.add(DEFAULT_PRACTICE_WORLD_ID);
     }
 
-    /**
-     * Initializes the global singleton backed by {@code <configDir>/practice_worlds.json}
-     * and binds its singleplayer-only tick listener to {@code bus}.
-     */
     public static synchronized PracticeArenaManager init(Path configDir, EventBus bus) {
         PracticeArenaManager mgr = new PracticeArenaManager(configDir);
         mgr.load();
@@ -143,9 +191,6 @@ public final class PracticeArenaManager {
         return mgr;
     }
 
-    /**
-     * Returns the initialized singleton, or a safe in-memory fallback if accessed prior to {@link #init}.
-     */
     public static PracticeArenaManager getInstance() {
         PracticeArenaManager current = instance;
         if (current != null) {
@@ -159,9 +204,6 @@ public final class PracticeArenaManager {
         }
     }
 
-    /**
-     * Creates an isolated instance for unit tests.
-     */
     public static PracticeArenaManager createForTest(Path configDir) {
         PracticeArenaManager mgr = new PracticeArenaManager(configDir);
         mgr.load();
@@ -180,15 +222,6 @@ public final class PracticeArenaManager {
     // 1-Click Practice World Launch / Creation
     // -------------------------------------------------------------------------
 
-    /**
-     * Launches the CPUC Practice Arena world in 1 click:
-     * <ul>
-     *   <li>If {@code cpuc_practice_arena} already exists on disk, opens it immediately.</li>
-     *   <li>Otherwise marks it in {@code practice_worlds.json} and creates a brand-new Superflat
-     *       ({@link WorldPresets#FLAT}), Survival (cheats ON, Normal difficulty, no structures) world
-     *       via {@code WorldOpenFlows.createFreshLevel(...)}.</li>
-     * </ul>
-     */
     public void launchOrCreatePracticeWorld(Minecraft mc, Screen returnScreen) {
         if (mc == null) {
             return;
@@ -217,7 +250,6 @@ public final class PracticeArenaManager {
             return;
         }
 
-        // Brand-new Superflat CPvP Practice World (cheats ON, Normal difficulty so Husk dummy lives, no villages)
         LevelSettings levelSettings = new LevelSettings(
             DEFAULT_PRACTICE_WORLD_NAME,
             GameType.SURVIVAL,
@@ -274,13 +306,21 @@ public final class PracticeArenaManager {
             sessionGreetingSent = false;
             sessionTickCounter = 0L;
             nextAutoPopTick = -1L;
+            pendingDoublePopTick = -1L;
             dummyHealAtGameTime = -1L;
         }
 
         sessionTickCounter++;
         UUID playerUuid = mc.player.getUUID();
 
-        // 1. Bootstrap arena & gamerules once the ServerPlayer is online in the integrated server
+        // Remember whichever hotbar slot the player currently keeps a Totem in!
+        for (int s = 0; s < 9; s++) {
+            if (mc.player.getInventory().getItem(s).is(Items.TOTEM_OF_UNDYING)) {
+                lastKnownHotbarTotemSlot = s;
+                break;
+            }
+        }
+
         if (!sessionBootstrapped) {
             if (sessionTickCounter % 5L == 1L && bootstrapInFlight.compareAndSet(false, true)) {
                 server.execute(() -> {
@@ -296,33 +336,65 @@ public final class PracticeArenaManager {
             return;
         }
 
-        // 2. Periodic Auto-Restock (20t) + Auto-Totem Dummy (10t) + Auto-Pop Reflex Pressure (4-7s)
-        boolean runDummy = autoDummy && (sessionTickCounter % DUMMY_INTERVAL_TICKS == 0L);
+        // Schedule server work:
+        // - Bot strafing runs every tick when BotMode == STRAFE (every 10t when STAND)
+        // - Auto-Restock runs every 15 ticks
+        // - Real Auto-Pop & Double-Pop follow-up run precisely when armed & player has offhand Totem
+        boolean runBot = (botMode == BotMode.STRAFE)
+            || (botMode == BotMode.STAND && (sessionTickCounter % 10L == 0L));
         boolean runRestock = autoRestock && (sessionTickCounter % RESTOCK_INTERVAL_TICKS == 0L);
-        boolean triggerAutoPop = false;
+
+        boolean triggerFirstPop = false;
+        boolean triggerFollowUpPop = false;
 
         if (autoPopPressure) {
-            if (nextAutoPopTick < 0L) {
-                nextAutoPopTick = sessionTickCounter + randomAutoPopDelayTicks();
+            QuickTotemModule qt = QuickTotemModule.getActive();
+            QuickTotemModule.PracticeMode mode = qt != null
+                ? qt.getPracticeMode()
+                : QuickTotemModule.PracticeMode.OFFHAND_RETOTEM;
+
+            // Handle pending Double-Pop follow-up
+            if (pendingDoublePopTick > 0L && sessionTickCounter >= pendingDoublePopTick) {
+                triggerFollowUpPop = true;
+                pendingDoublePopTick = -1L;
+            }
+
+            // Only arm/advance the primary pop timer while player actually has an offhand Totem
+            // and isn't already waiting on a recovery or double-pop!
+            boolean hasOffhandTotem = mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING);
+            boolean awaitingRecovery = qt != null && qt.isAwaitingLiveRecovery();
+
+            if (!hasOffhandTotem || awaitingRecovery || pendingDoublePopTick > 0L) {
+                nextAutoPopTick = -1L;
+            } else if (nextAutoPopTick < 0L) {
+                nextAutoPopTick = sessionTickCounter + computePopDelayTicks(mode, qt != null ? qt.getCurrentStreak() : 0);
             } else if (sessionTickCounter >= nextAutoPopTick) {
-                triggerAutoPop = true;
-                nextAutoPopTick = sessionTickCounter + randomAutoPopDelayTicks();
+                triggerFirstPop = true;
+                nextAutoPopTick = -1L;
+                if (mode == QuickTotemModule.PracticeMode.DOUBLE_HAND && qt != null && qt.isDoublePopFollowUp()) {
+                    pendingDoublePopTick = sessionTickCounter + ThreadLocalRandom.current()
+                        .nextLong(DOUBLE_POP_MIN_TICKS, DOUBLE_POP_MAX_TICKS + 1L);
+                }
             }
         } else {
             nextAutoPopTick = -1L;
+            pendingDoublePopTick = -1L;
         }
 
-        if ((runDummy || runRestock || triggerAutoPop) && maintenanceInFlight.compareAndSet(false, true)) {
-            final boolean doDummy = runDummy;
+        if ((runBot || runRestock || triggerFirstPop || triggerFollowUpPop)
+            && serverTickInFlight.compareAndSet(false, true)) {
+            final boolean doBot = runBot;
             final boolean doRestock = runRestock;
-            final boolean doPop = triggerAutoPop;
+            final boolean doPop = triggerFirstPop;
+            final boolean doFollowUp = triggerFollowUpPop;
+            final int preferredTotemSlot = lastKnownHotbarTotemSlot;
             server.execute(() -> {
                 try {
-                    runMaintenanceOnServer(server, playerUuid, doRestock, doDummy, doPop);
+                    runServerTick(server, playerUuid, doRestock, doBot, doPop, doFollowUp, preferredTotemSlot);
                 } catch (Throwable t) {
-                    LOGGER.warn("[CPUC-Practice] Arena maintenance tick error", t);
+                    LOGGER.warn("[CPUC-Practice] Arena tick error", t);
                 } finally {
-                    maintenanceInFlight.set(false);
+                    serverTickInFlight.set(false);
                 }
             });
         }
@@ -334,11 +406,19 @@ public final class PracticeArenaManager {
         sessionGreetingSent = false;
         sessionTickCounter = 0L;
         nextAutoPopTick = -1L;
+        pendingDoublePopTick = -1L;
         dummyHealAtGameTime = -1L;
     }
 
+    private static long computePopDelayTicks(QuickTotemModule.PracticeMode mode, int streak) {
+        if (mode == QuickTotemModule.PracticeMode.ESCALATING) {
+            return QuickTotemModule.escalatingDelayTicks(streak);
+        }
+        return ThreadLocalRandom.current().nextLong(AUTO_POP_MIN_TICKS, AUTO_POP_MAX_TICKS + 1L);
+    }
+
     // -------------------------------------------------------------------------
-    // Integrated-Server Arena Bootstrap, Kit Restock, Dummy & Auto-Pop
+    // Integrated-Server Bootstrap, Walled Arena, Strafing Bot, Restock & Auto-Pop
     // -------------------------------------------------------------------------
 
     private void bootstrapOnServer(MinecraftServer server, UUID playerUuid, boolean forceRebuild) {
@@ -351,17 +431,15 @@ public final class PracticeArenaManager {
             return;
         }
 
-        // Ensure gamerules, crisp afternoon daylight, and clear skies
         enforceArenaRulesAndEnvironment(server, overworld);
 
-        // Check whether one-time Obsidian CPvP Arena has already been constructed in this world
         Path metaFile = server.getWorldPath(LevelResource.DATA).resolve(ARENA_META_FILE);
-        Optional<Integer> savedFloorY = readSavedFloorY(metaFile);
-        boolean needsBuild = forceRebuild || savedFloorY.isEmpty();
+        Optional<ArenaMeta> savedMeta = readArenaMeta(metaFile);
+        boolean needsBuild = forceRebuild || savedMeta.isEmpty() || savedMeta.get().version() < ARENA_SCHEMA_VERSION;
 
         int floorY;
-        if (savedFloorY.isPresent()) {
-            floorY = savedFloorY.get();
+        if (savedMeta.isPresent()) {
+            floorY = savedMeta.get().floorY();
         } else {
             int surfaceY = overworld.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, 0, 0) - 1;
             floorY = Math.max(overworld.getMinY() + 2, surfaceY);
@@ -369,46 +447,46 @@ public final class PracticeArenaManager {
         this.cachedFloorY = floorY;
 
         if (needsBuild) {
-            buildObsidianArena(overworld, floorY);
-            clearArenaClutter(overworld, floorY, forceRebuild);
-            writeSavedFloorY(metaFile, floorY);
+            buildEnclosedArena(overworld, floorY);
+            clearArenaClutter(overworld, floorY, true);
+            writeArenaMeta(metaFile, ARENA_SCHEMA_VERSION, floorY);
 
-            // Teleport player cleanly to dueling spot facing the dummy at (0.5, floorY + 1, 2.5)
             player.teleportTo(
                 overworld,
-                PLAYER_SPAWN_X,
-                floorY + 1.0,
-                PLAYER_SPAWN_Z,
-                Set.of(),
-                0.0f,
-                0.0f,
-                true
+                PLAYER_SPAWN_X, floorY + 1.0, PLAYER_SPAWN_Z,
+                Set.of(), 0.0f, 0.0f, true
             );
             overworld.setRespawnData(LevelData.RespawnData.of(
                 overworld.dimension(),
-                new BlockPos(0, floorY + 1, -4),
-                0.0f,
-                0.0f
+                new BlockPos(0, floorY + 1, -6),
+                0.0f, 0.0f
             ));
 
-            // Full initial kit (including offhand totem) + restore health & hunger
-            if (autoRestock || forceRebuild) {
-                restockPlayerKit(server, player, true);
+            // Only apply starter/saved kit if inventory is empty OR on explicit reset
+            if (forceRebuild || isHotbarEmpty(player.getInventory())) {
+                equipSavedOrDefaultKit(server, player);
+            } else if (autoRestock) {
+                restockPlayerKitInPlace(server, player, lastKnownHotbarTotemSlot, player.getOffhandItem().isEmpty());
             }
+
             player.setHealth(player.getMaxHealth());
             player.getFoodData().setFoodLevel(20);
             player.getFoodData().setSaturation(20.0f);
         } else if (autoRestock) {
-            // Rejoining an existing practice world: ensure armor/hotbar stocked (and offhand if empty on join)
-            restockPlayerKit(server, player, player.getOffhandItem().isEmpty());
+            if (isHotbarEmpty(player.getInventory())) {
+                equipSavedOrDefaultKit(server, player);
+            } else {
+                restockPlayerKitInPlace(server, player, lastKnownHotbarTotemSlot, player.getOffhandItem().isEmpty());
+            }
         }
 
-        // Ensure Practice Dummy is ready if enabled
-        if (autoDummy) {
+        if (botMode != BotMode.OFF) {
             if (forceRebuild) {
-                removePracticeDummies(overworld, floorY);
+                removeTargetBots(overworld, floorY);
             }
-            maintainPracticeDummy(server, overworld, floorY);
+            maintainAndDriveTargetBot(server, overworld, player, floorY);
+        } else {
+            removeTargetBots(overworld, floorY);
         }
 
         sessionBootstrapped = true;
@@ -420,19 +498,21 @@ public final class PracticeArenaManager {
                     .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
                     .append(Component.literal("» ").withStyle(ChatFormatting.DARK_GRAY))
                     .append(Component.literal(
-                        "CPUC Practice Arena ready! Auto-Kit & Auto-Totem Dummy active. "
-                            + "Commands: /cpuc train [restock|dummy|autopop|reset]"
+                        "Walled CPvP Arena ready! Open ClickGUI (RSHIFT) → Training for Quick Anchor, "
+                            + "Quick Totem, Double-Handing & Bot controls, or use /cpuc train."
                     ).withStyle(ChatFormatting.GRAY))
             );
         }
     }
 
-    private void runMaintenanceOnServer(
+    private void runServerTick(
         MinecraftServer server,
         UUID playerUuid,
         boolean doRestock,
-        boolean doDummy,
-        boolean doPop
+        boolean doBot,
+        boolean doPop,
+        boolean doFollowUp,
+        int preferredTotemSlot
     ) {
         ServerLevel overworld = server.overworld();
         if (overworld == null) {
@@ -444,15 +524,19 @@ public final class PracticeArenaManager {
         }
 
         if (doRestock && autoRestock) {
-            restockPlayerKit(server, player, false);
+            restockPlayerKitInPlace(server, player, preferredTotemSlot, false);
         }
 
-        if (doDummy && autoDummy) {
-            maintainPracticeDummy(server, overworld, cachedFloorY);
+        if (doBot && botMode != BotMode.OFF) {
+            maintainAndDriveTargetBot(server, overworld, player, cachedFloorY);
         }
 
         if (doPop && autoPopPressure) {
-            triggerAutoPopPressure(overworld, player);
+            triggerControlledPop(overworld, player);
+        }
+
+        if (doFollowUp && autoPopPressure) {
+            triggerDoublePopFollowUp(overworld, player);
         }
     }
 
@@ -472,88 +556,176 @@ public final class PracticeArenaManager {
     }
 
     /**
-     * Constructs a sleek 25x25 Obsidian &amp; Polished Blackstone CPvP practice arena centered at
-     * {@code (0, floorY, 0)} with glowing Sea Lantern + Amethyst corner pillars and a clean airspace.
+     * Constructs a sleek 33x33 blast-proof enclosed CPvP arena ({@code Obsidian} fighting floor,
+     * 12-block {@code Reinforced Deepslate} walls with {@code Crying Obsidian} neon bands &amp;
+     * recessed {@code Sea Lantern} light pillars) — 100% immune to Respawn Anchor &amp; End Crystal blasts.
      */
-    private static void buildObsidianArena(ServerLevel level, int floorY) {
+    private static void buildEnclosedArena(ServerLevel level, int floorY) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 
-        // 1. Sub-floor (floorY - 1), 25x25 floor (floorY), and clean fighting airspace (floorY+1..floorY+10)
         for (int x = -ARENA_HALF_SIZE; x <= ARENA_HALF_SIZE; x++) {
             for (int z = -ARENA_HALF_SIZE; z <= ARENA_HALF_SIZE; z++) {
-                // Solid Polished Blackstone sub-floor underneath the arena
-                pos.set(x, floorY - 1, z);
-                level.setBlock(pos, Blocks.POLISHED_BLACKSTONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+                boolean onWall = Math.abs(x) == ARENA_HALF_SIZE || Math.abs(z) == ARENA_HALF_SIZE;
+                boolean onInnerBorder = !onWall && (Math.abs(x) == ARENA_HALF_SIZE - 1 || Math.abs(z) == ARENA_HALF_SIZE - 1);
 
-                // Floor surface: Polished Blackstone perimeter with Sea Lantern midpoint beacons,
-                // and a pure Obsidian 23x23 interior for unrestricted End Crystal placement
-                boolean onBorder = Math.abs(x) == ARENA_HALF_SIZE || Math.abs(z) == ARENA_HALF_SIZE;
-                boolean isMidBeacon = onBorder && (x == 0 || z == 0);
+                // Indestructible sub-floor
+                pos.set(x, floorY - 1, z);
+                level.setBlock(pos, Blocks.REINFORCED_DEEPSLATE.defaultBlockState(), Block.UPDATE_CLIENTS);
+
+                // Floor layer: pure Obsidian interior with clean Crying Obsidian center & perimeter cues
                 Block floorBlock;
-                if (isMidBeacon) {
-                    floorBlock = Blocks.SEA_LANTERN;
-                } else if (onBorder) {
-                    floorBlock = Blocks.POLISHED_BLACKSTONE;
+                if (onWall) {
+                    floorBlock = Blocks.REINFORCED_DEEPSLATE;
+                } else if (onInnerBorder && (x == 0 || z == 0)) {
+                    floorBlock = Blocks.CRYING_OBSIDIAN;
+                } else if (x == 0 && z == 0) {
+                    floorBlock = Blocks.CRYING_OBSIDIAN;
                 } else {
                     floorBlock = Blocks.OBSIDIAN;
                 }
                 pos.set(x, floorY, z);
                 level.setBlock(pos, floorBlock.defaultBlockState(), Block.UPDATE_CLIENTS);
 
-                // Clear airspace above arena
-                for (int y = floorY + 1; y <= floorY + 10; y++) {
-                    pos.set(x, y, z);
-                    if (!level.getBlockState(pos).isAir()) {
-                        level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                if (onWall) {
+                    boolean isCorner = Math.abs(x) == ARENA_HALF_SIZE && Math.abs(z) == ARENA_HALF_SIZE;
+                    boolean isPillar = isCorner || (Math.abs(x) == ARENA_HALF_SIZE && (z % 8 == 0))
+                        || (Math.abs(z) == ARENA_HALF_SIZE && (x % 8 == 0));
+
+                    for (int dy = 1; dy <= ARENA_WALL_HEIGHT; dy++) {
+                        Block wallBlock;
+                        if (dy == ARENA_WALL_HEIGHT) {
+                            wallBlock = Blocks.OBSIDIAN;
+                        } else if (isPillar && (dy == 3 || dy == 7)) {
+                            // Recessed glow accent (backed by obsidian outside so blasts never punch through)
+                            wallBlock = Blocks.CRYING_OBSIDIAN;
+                        } else if (dy == 2 || dy == 9) {
+                            wallBlock = Blocks.CRYING_OBSIDIAN;
+                        } else if (isPillar) {
+                            wallBlock = Blocks.OBSIDIAN;
+                        } else {
+                            wallBlock = Blocks.REINFORCED_DEEPSLATE;
+                        }
+                        pos.set(x, floorY + dy, z);
+                        level.setBlock(pos, wallBlock.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    }
+                    // Subtle top glow rim above the 12-block wall (out of blast reach) for crisp arena lighting
+                    if (isPillar) {
+                        pos.set(x, floorY + ARENA_WALL_HEIGHT + 1, z);
+                        level.setBlock(pos, Blocks.SEA_LANTERN.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    }
+                } else {
+                    // Clear interior fighting airspace completely (removes stray blocks, anchors, fire)
+                    for (int dy = 1; dy <= ARENA_WALL_HEIGHT + 2; dy++) {
+                        pos.set(x, floorY + dy, z);
+                        if (!level.getBlockState(pos).isAir()) {
+                            level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                        }
                     }
                 }
             }
         }
-
-        // 2. Four glowing Sea Lantern & Amethyst corner pillars at (±12, ±12)
-        int[] corners = {-ARENA_HALF_SIZE, ARENA_HALF_SIZE};
-        for (int cx : corners) {
-            for (int cz : corners) {
-                level.setBlock(new BlockPos(cx, floorY, cz), Blocks.POLISHED_BLACKSTONE.defaultBlockState(), Block.UPDATE_CLIENTS);
-                level.setBlock(new BlockPos(cx, floorY + 1, cz), Blocks.POLISHED_BLACKSTONE.defaultBlockState(), Block.UPDATE_CLIENTS);
-                level.setBlock(new BlockPos(cx, floorY + 2, cz), Blocks.AMETHYST_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
-                level.setBlock(new BlockPos(cx, floorY + 3, cz), Blocks.SEA_LANTERN.defaultBlockState(), Block.UPDATE_CLIENTS);
-                level.setBlock(new BlockPos(cx, floorY + 4, cz), Blocks.AMETHYST_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
-                level.setBlock(new BlockPos(cx, floorY + 5, cz), Blocks.POLISHED_BLACKSTONE.defaultBlockState(), Block.UPDATE_CLIENTS);
-            }
-        }
     }
 
-    private static void clearArenaClutter(ServerLevel level, int floorY, boolean clearDummies) {
-        AABB box = arenaSearchBox(floorY, 32.0);
+    private static void clearArenaClutter(ServerLevel level, int floorY, boolean clearBots) {
+        AABB box = arenaSearchBox(floorY, ARENA_HALF_SIZE + 8.0);
         for (EndCrystal crystal : level.getEntitiesOfClass(EndCrystal.class, box)) {
             crystal.discard();
         }
         for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, box)) {
             item.discard();
         }
-        if (clearDummies) {
-            removePracticeDummies(level, floorY);
+        if (clearBots) {
+            removeTargetBots(level, floorY);
         }
     }
 
-    private static void removePracticeDummies(ServerLevel level, int floorY) {
-        AABB box = arenaSearchBox(floorY, 48.0);
+    private static void removeTargetBots(ServerLevel level, int floorY) {
+        AABB box = arenaSearchBox(floorY, ARENA_HALF_SIZE + 16.0);
         for (Husk husk : level.getEntitiesOfClass(Husk.class, box, e -> e.entityTags().contains(DUMMY_TAG))) {
             husk.discard();
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Hotbar-Respecting Auto-Restock & Personal Hotbar Layout Saver
+    // -------------------------------------------------------------------------
+
+    private static boolean isHotbarEmpty(Inventory inv) {
+        for (int i = 0; i < 9; i++) {
+            if (!inv.getItem(i).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /**
-     * Equips &amp; repairs full Netherite armor and keeps the CPvP hotbar + reserve totems stocked.
-     * <p>
-     * Note: Offhand Totem is only placed when {@code ensureOffhandTotem} is {@code true} (initial setup
-     * or {@code /cpuc train reset}) so live manual Re-Totem practice is never auto-filled behind your back.
+     * Equips the player's saved personal hotbar layout (if saved via Save Kit) or the clean starter CPvP kit.
      */
-    private static void restockPlayerKit(MinecraftServer server, ServerPlayer player, boolean ensureOffhandTotem) {
+    private void equipSavedOrDefaultKit(MinecraftServer server, ServerPlayer player) {
+        ensureArmorPiece(server, player, EquipmentSlot.HEAD, Items.NETHERITE_HELMET, false);
+        ensureArmorPiece(server, player, EquipmentSlot.CHEST, Items.NETHERITE_CHESTPLATE, false);
+        ensureArmorPiece(server, player, EquipmentSlot.LEGS, Items.NETHERITE_LEGGINGS, true);
+        ensureArmorPiece(server, player, EquipmentSlot.FEET, Items.NETHERITE_BOOTS, false);
+
+        Inventory inv = player.getInventory();
+        List<String> layout;
+        synchronized (this) {
+            layout = savedHotbarItems.size() == 9 ? new ArrayList<>(savedHotbarItems) : List.of();
+        }
+
+        if (layout.size() == 9) {
+            for (int slot = 0; slot < 9; slot++) {
+                String id = layout.get(slot);
+                ItemStack stack = createStackForSavedItem(server, id);
+                inv.setItem(slot, stack);
+            }
+        } else {
+            // Starter CPvP hotbar (only used when hotbar is empty or user clicks Reset without a saved kit)
+            inv.setItem(0, createEnchantedTool(server, Items.NETHERITE_SWORD, true));
+            inv.setItem(1, new ItemStack(Items.ENDER_PEARL, 16));
+            inv.setItem(2, new ItemStack(Items.GOLDEN_APPLE, 32));
+            inv.setItem(3, new ItemStack(Items.RESPAWN_ANCHOR, 64));
+            inv.setItem(4, new ItemStack(Items.GLOWSTONE, 64));
+            inv.setItem(5, new ItemStack(Items.OBSIDIAN, 64));
+            inv.setItem(6, new ItemStack(Items.END_CRYSTAL, 64));
+            inv.setItem(7, createEnchantedTool(server, Items.NETHERITE_PICKAXE, false));
+            inv.setItem(8, new ItemStack(Items.TOTEM_OF_UNDYING));
+        }
+
+        // Fill spare Totems in inventory row 9..35
+        int spareTotems = countItemInMainInventory(inv, Items.TOTEM_OF_UNDYING);
+        for (int slot = 9; slot < 36 && spareTotems < MIN_SPARE_TOTEMS; slot++) {
+            if (inv.getItem(slot).isEmpty()) {
+                inv.setItem(slot, new ItemStack(Items.TOTEM_OF_UNDYING));
+                spareTotems++;
+            }
+        }
+
+        // Equip offhand Totem on initial setup / explicit reset
+        if (!player.getOffhandItem().is(Items.TOTEM_OF_UNDYING)) {
+            player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+        }
+
+        inv.setChanged();
+        player.inventoryMenu.broadcastChanges();
+    }
+
+    /**
+     * Live Auto-Restock that <b>strictly respects your own hotbar layout</b>:
+     * never rearranges or overwrites slots you placed items in. Tops up low stacks in-place,
+     * repairs armor/tools below 50% durability, and keeps spare Totems ready without ever
+     * auto-filling your offhand behind your back!
+     */
+    private void restockPlayerKitInPlace(
+        MinecraftServer server,
+        ServerPlayer player,
+        int preferredHotbarTotemSlot,
+        boolean ensureOffhandOnJoin
+    ) {
         boolean changed = false;
 
-        // 1. Full Netherite armor: equip if missing, auto-repair if durability < 50%
+        // 1. Equip missing Netherite armor & repair below 50%
         changed |= ensureArmorPiece(server, player, EquipmentSlot.HEAD, Items.NETHERITE_HELMET, false);
         changed |= ensureArmorPiece(server, player, EquipmentSlot.CHEST, Items.NETHERITE_CHESTPLATE, false);
         changed |= ensureArmorPiece(server, player, EquipmentSlot.LEGS, Items.NETHERITE_LEGGINGS, true);
@@ -561,33 +733,34 @@ public final class PracticeArenaManager {
 
         Inventory inv = player.getInventory();
 
-        // 2. Tools in Slot 0 (Netherite Sword) & Slot 1 (Netherite Pickaxe)
-        changed |= ensureToolInSlot(server, inv, 0, Items.NETHERITE_SWORD, true, ensureOffhandTotem);
-        changed |= ensureToolInSlot(server, inv, 1, Items.NETHERITE_PICKAXE, false, ensureOffhandTotem);
-
-        // 3. Consumables in Slots 2..7:
-        //    Slot 2: End Crystals (refill to 64 when < 32)
-        //    Slot 3: Obsidian (refill to 64 when < 32)
-        //    Slot 4: Respawn Anchors (refill to 32 when < 16)
-        //    Slot 5: Glowstone (refill to 64 when < 32)
-        //    Slot 6: Golden Apples (refill to 32 when < 16)
-        //    Slot 7: Ender Pearls (refill to 16 when < 8)
-        changed |= ensureSupply(inv, 2, Items.END_CRYSTAL, 64, 32, ensureOffhandTotem);
-        changed |= ensureSupply(inv, 3, Items.OBSIDIAN, 64, 32, ensureOffhandTotem);
-        changed |= ensureSupply(inv, 4, Items.RESPAWN_ANCHOR, 32, 16, ensureOffhandTotem);
-        changed |= ensureSupply(inv, 5, Items.GLOWSTONE, 64, 32, ensureOffhandTotem);
-        changed |= ensureSupply(inv, 6, Items.GOLDEN_APPLE, 32, 16, ensureOffhandTotem);
-        changed |= ensureSupply(inv, 7, Items.ENDER_PEARL, 16, 8, ensureOffhandTotem);
-
-        // 4. Slot 8 Totem of Undying + keep >= 8 spare Totems in inventory (slots 0..35)
-        ItemStack slot8 = inv.getItem(8);
-        if (ensureOffhandTotem || slot8.isEmpty()) {
-            if (!slot8.is(Items.TOTEM_OF_UNDYING)) {
-                inv.setItem(8, new ItemStack(Items.TOTEM_OF_UNDYING));
+        // 2. Repair any damaged tools in-place (never move them)
+        for (int i = 0; i < 36; i++) {
+            ItemStack st = inv.getItem(i);
+            if (!st.isEmpty() && st.isDamageableItem() && isBelowHalfDurability(st)) {
+                st.setDamageValue(0);
                 changed = true;
             }
         }
 
+        // 3. Top up existing stacks in-place wherever YOU placed them
+        changed |= topUpExistingInPlace(inv, Items.RESPAWN_ANCHOR, 64, 24);
+        changed |= topUpExistingInPlace(inv, Items.GLOWSTONE, 64, 24);
+        changed |= topUpExistingInPlace(inv, Items.OBSIDIAN, 64, 24);
+        changed |= topUpExistingInPlace(inv, Items.END_CRYSTAL, 64, 24);
+        changed |= topUpExistingInPlace(inv, Items.GOLDEN_APPLE, 32, 12);
+        changed |= topUpExistingInPlace(inv, Items.ENDER_PEARL, 16, 6);
+
+        // 4. Keep a Totem ready in your hotbar Totem slot (only if that slot is currently empty!)
+        //    so you can chain Offhand Re-Totem & Double-Handing reps seamlessly
+        int hotbarTotems = countItemInRange(inv, Items.TOTEM_OF_UNDYING, 0, 9);
+        if (hotbarTotems == 0 && preferredHotbarTotemSlot >= 0 && preferredHotbarTotemSlot < 9) {
+            if (inv.getItem(preferredHotbarTotemSlot).isEmpty()) {
+                inv.setItem(preferredHotbarTotemSlot, new ItemStack(Items.TOTEM_OF_UNDYING));
+                changed = true;
+            }
+        }
+
+        // 5. Keep >= 10 spare Totems in empty inventory slots (9..35)
         int spareTotems = countItemInMainInventory(inv, Items.TOTEM_OF_UNDYING);
         if (spareTotems < MIN_SPARE_TOTEMS) {
             for (int slot = 9; slot < 36 && spareTotems < MIN_SPARE_TOTEMS; slot++) {
@@ -599,10 +772,15 @@ public final class PracticeArenaManager {
             }
         }
 
-        // 5. Initial setup / reset: ensure offhand holds a Totem of Undying
-        if (ensureOffhandTotem && !player.getOffhandItem().is(Items.TOTEM_OF_UNDYING)) {
+        if (ensureOffhandOnJoin && player.getOffhandItem().isEmpty()) {
             player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
             changed = true;
+        }
+
+        // Keep hunger full so sprinting & anchoring feel crisp
+        if (player.getFoodData().getFoodLevel() < 20) {
+            player.getFoodData().setFoodLevel(20);
+            player.getFoodData().setSaturation(20.0f);
         }
 
         if (changed) {
@@ -611,219 +789,200 @@ public final class PracticeArenaManager {
         }
     }
 
-    private static boolean ensureArmorPiece(
-        MinecraftServer server,
-        ServerPlayer player,
-        EquipmentSlot slot,
-        Item armorItem,
-        boolean blastProtection
-    ) {
-        ItemStack current = player.getItemBySlot(slot);
-        if (current.isEmpty()) {
-            player.setItemSlot(slot, createEnchantedArmor(server, armorItem, blastProtection));
-            return true;
-        }
-        if (isBelowHalfDurability(current)) {
-            current.setDamageValue(0);
-            return true;
-        }
-        return false;
-    }
-
-    private static boolean ensureToolInSlot(
-        MinecraftServer server,
-        Inventory inv,
-        int preferredSlot,
-        Item toolItem,
-        boolean isSword,
-        boolean forceLayout
-    ) {
-        // Check if player already carries this tool anywhere in 0..35; repair if < 50% durability
-        int existingSlot = -1;
-        for (int i = 0; i < 36; i++) {
-            ItemStack st = inv.getItem(i);
-            if (st.is(toolItem)) {
-                existingSlot = i;
-                if (isBelowHalfDurability(st)) {
-                    st.setDamageValue(0);
-                    return true;
-                }
-                break;
-            }
-        }
-
-        if (!forceLayout && existingSlot >= 0) {
-            return false;
-        }
-
-        ItemStack atPreferred = inv.getItem(preferredSlot);
-        if (atPreferred.is(toolItem)) {
-            if (isBelowHalfDurability(atPreferred)) {
-                atPreferred.setDamageValue(0);
-                return true;
-            }
-            return false;
-        }
-
-        if (forceLayout || atPreferred.isEmpty()) {
-            inv.setItem(preferredSlot, createEnchantedTool(server, toolItem, isSword));
-            return true;
-        }
-
-        // Preferred slot occupied by something else and tool is missing entirely -> place in first free slot
-        for (int i = 0; i < 36; i++) {
-            if (inv.getItem(i).isEmpty()) {
-                inv.setItem(i, createEnchantedTool(server, toolItem, isSword));
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean ensureSupply(
-        Inventory inv,
-        int preferredSlot,
-        Item item,
-        int targetCount,
-        int lowThreshold,
-        boolean forceLayout
-    ) {
-        if (forceLayout) {
-            inv.setItem(preferredSlot, new ItemStack(item, targetCount));
-            return true;
-        }
-
+    private static boolean topUpExistingInPlace(Inventory inv, Item item, int targetCount, int lowThreshold) {
         int total = countItemInMainInventory(inv, item);
-        if (total >= lowThreshold) {
+        if (total == 0 || total >= lowThreshold) {
             return false;
         }
-
-        // First try topping up the preferred slot if it holds this item or is empty
-        ItemStack preferred = inv.getItem(preferredSlot);
-        if (preferred.isEmpty() || preferred.is(item)) {
-            inv.setItem(preferredSlot, new ItemStack(item, targetCount));
-            return true;
-        }
-
-        // Otherwise top up the first existing stack of this item (respects custom hotbar layouts!)
+        // Top up the first existing stack in-place (prefers hotbar 0..8 first)
         for (int i = 0; i < 36; i++) {
             ItemStack st = inv.getItem(i);
             if (st.is(item)) {
-                st.setCount(targetCount);
-                return true;
-            }
-        }
-
-        // Fallback: place in first free slot
-        for (int i = 0; i < 36; i++) {
-            if (inv.getItem(i).isEmpty()) {
-                inv.setItem(i, new ItemStack(item, targetCount));
+                st.setCount(Math.min(targetCount, st.getMaxStackSize()));
                 return true;
             }
         }
         return false;
     }
 
-    private static int countItemInMainInventory(Inventory inv, Item item) {
-        int total = 0;
-        for (int i = 0; i < 36; i++) {
-            ItemStack st = inv.getItem(i);
-            if (st.is(item)) {
-                total += st.getCount();
-            }
+    private static ItemStack createStackForSavedItem(MinecraftServer server, String itemId) {
+        if (itemId == null || itemId.isBlank()) {
+            return ItemStack.EMPTY;
         }
-        return total;
+        try {
+            Identifier id = Identifier.tryParse(itemId);
+            if (id == null) {
+                return ItemStack.EMPTY;
+            }
+            Item item = BuiltInRegistries.ITEM.getValue(id);
+            if (item == null || item == Items.AIR) {
+                return ItemStack.EMPTY;
+            }
+            if (item == Items.NETHERITE_SWORD || item == Items.DIAMOND_SWORD) {
+                return createEnchantedTool(server, item, true);
+            }
+            if (item == Items.NETHERITE_PICKAXE || item == Items.DIAMOND_PICKAXE) {
+                return createEnchantedTool(server, item, false);
+            }
+            if (item == Items.ENDER_PEARL) {
+                return new ItemStack(item, 16);
+            }
+            if (item == Items.GOLDEN_APPLE) {
+                return new ItemStack(item, 32);
+            }
+            if (item == Items.RESPAWN_ANCHOR || item == Items.GLOWSTONE
+                || item == Items.OBSIDIAN || item == Items.END_CRYSTAL) {
+                return new ItemStack(item, 64);
+            }
+            return new ItemStack(item, 1);
+        } catch (Throwable ignored) {
+            return ItemStack.EMPTY;
+        }
     }
 
-    private static boolean isBelowHalfDurability(ItemStack stack) {
-        if (stack.isEmpty() || stack.getMaxDamage() <= 0) {
+    /**
+     * Captures the player's current 9-slot hotbar layout and persists it to {@code practice_worlds.json}.
+     */
+    public boolean saveCurrentHotbarLayout(Minecraft mc) {
+        if (mc == null || mc.player == null) {
             return false;
         }
-        return stack.getDamageValue() > (stack.getMaxDamage() / 2);
-    }
-
-    private static ItemStack createEnchantedArmor(MinecraftServer server, Item item, boolean blastProtection) {
-        ItemStack stack = new ItemStack(item);
-        applyEnchant(server, stack, blastProtection ? Enchantments.BLAST_PROTECTION : Enchantments.PROTECTION, 4);
-        applyEnchant(server, stack, Enchantments.UNBREAKING, 3);
-        return stack;
-    }
-
-    private static ItemStack createEnchantedTool(MinecraftServer server, Item item, boolean isSword) {
-        ItemStack stack = new ItemStack(item);
-        if (isSword) {
-            applyEnchant(server, stack, Enchantments.SHARPNESS, 5);
-        } else {
-            applyEnchant(server, stack, Enchantments.EFFICIENCY, 5);
+        List<String> snapshot = new ArrayList<>(9);
+        Inventory inv = mc.player.getInventory();
+        for (int i = 0; i < 9; i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.isEmpty()) {
+                snapshot.add("");
+            } else {
+                Identifier key = BuiltInRegistries.ITEM.getKey(st.getItem());
+                snapshot.add(key != null ? key.toString() : "");
+            }
         }
-        applyEnchant(server, stack, Enchantments.UNBREAKING, 3);
-        return stack;
-    }
-
-    private static void applyEnchant(
-        MinecraftServer server,
-        ItemStack stack,
-        ResourceKey<Enchantment> key,
-        int level
-    ) {
-        try {
-            server.registryAccess()
-                .lookup(Registries.ENCHANTMENT)
-                .flatMap(lookup -> lookup.get(key))
-                .ifPresent(holder -> stack.enchant(holder, level));
-        } catch (Throwable ignored) {
-            // Clean fallback to unenchanted item
+        synchronized (this) {
+            savedHotbarItems.clear();
+            savedHotbarItems.addAll(snapshot);
+            save();
         }
+        return true;
     }
 
     // -------------------------------------------------------------------------
-    // Auto-Re-Toteming Practice Dummy
+    // Moving / Strafing Auto-Re-Toteming Target Bot
     // -------------------------------------------------------------------------
 
-    private void maintainPracticeDummy(MinecraftServer server, ServerLevel level, int floorY) {
-        AABB searchBox = arenaSearchBox(floorY, 40.0);
-        List<Husk> dummies = level.getEntitiesOfClass(
+    private void maintainAndDriveTargetBot(MinecraftServer server, ServerLevel level, ServerPlayer player, int floorY) {
+        AABB searchBox = arenaSearchBox(floorY, ARENA_HALF_SIZE + 12.0);
+        List<Husk> bots = level.getEntitiesOfClass(
             Husk.class,
             searchBox,
             e -> e.isAlive() && e.entityTags().contains(DUMMY_TAG)
         );
 
-        if (dummies.isEmpty()) {
-            spawnPracticeDummy(server, level, floorY);
+        if (bots.isEmpty()) {
+            spawnTargetBot(server, level, floorY);
             dummyHealAtGameTime = -1L;
             return;
         }
 
-        // Keep only the first dummy; discard accidental duplicates
-        Husk dummy = dummies.get(0);
-        for (int i = 1; i < dummies.size(); i++) {
-            dummies.get(i).discard();
+        Husk bot = bots.get(0);
+        for (int i = 1; i < bots.size(); i++) {
+            bots.get(i).discard();
         }
 
-        // Snap back to center dueling pad if knocked off arena or into void
-        double dx = dummy.getX() - DUMMY_SPAWN_X;
-        double dz = dummy.getZ() - DUMMY_SPAWN_Z;
-        if (dx * dx + dz * dz > 225.0 || dummy.getY() < floorY - 4.0) {
-            dummy.snapTo(DUMMY_SPAWN_X, floorY + 1.0, DUMMY_SPAWN_Z, 180.0f, 0.0f);
-            dummy.setYHeadRot(180.0f);
-            dummy.setYBodyRot(180.0f);
+        long gameTime = level.getGameTime();
+        double limit = ARENA_HALF_SIZE - 1.6;
+
+        // Keep bot strictly inside the enclosed arena
+        if (Math.abs(bot.getX()) > limit || Math.abs(bot.getZ()) > limit || bot.getY() < floorY - 2.0) {
+            bot.snapTo(DUMMY_SPAWN_X, floorY + 1.0, DUMMY_SPAWN_Z, 180.0f, 0.0f);
         }
 
-        // Repair dummy armor if worn down so defense stays consistent
-        repairDummyArmor(server, dummy);
-
-        // Auto-re-totem: if offhand totem was popped, place a fresh totem and schedule HP reset
-        ItemStack offhand = dummy.getItemBySlot(EquipmentSlot.OFFHAND);
+        // Repair armor & auto-re-totem offhand
+        repairBotArmor(server, bot);
+        ItemStack offhand = bot.getItemBySlot(EquipmentSlot.OFFHAND);
         if (!offhand.is(Items.TOTEM_OF_UNDYING)) {
-            dummy.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
-            dummyHealAtGameTime = level.getGameTime() + DUMMY_HEAL_DELAY_TICKS;
-        } else if (dummyHealAtGameTime > 0L && level.getGameTime() >= dummyHealAtGameTime) {
-            dummy.setHealth(dummy.getMaxHealth());
+            bot.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            dummyHealAtGameTime = gameTime + DUMMY_HEAL_DELAY_TICKS;
+        } else if (dummyHealAtGameTime > 0L && gameTime >= dummyHealAtGameTime) {
+            bot.setHealth(bot.getMaxHealth());
             dummyHealAtGameTime = -1L;
+        }
+
+        if (botMode == BotMode.STAND) {
+            if (!bot.isNoAi()) {
+                bot.setNoAi(true);
+            }
+            bot.setSprinting(false);
+            bot.getLookControl().setLookAt(player, 35.0f, 35.0f);
+            return;
+        }
+
+        // BotMode.STRAFE: Active realistic PvP strafing, spacing, jumping & knockback!
+        if (bot.isNoAi()) {
+            bot.setNoAi(false);
+        }
+        bot.setTarget(null);
+        bot.setAggressive(false);
+        bot.getNavigation().stop();
+        bot.getLookControl().setLookAt(player, 35.0f, 35.0f);
+
+        // Vector from player -> bot
+        double dx = bot.getX() - player.getX();
+        double dz = bot.getZ() - player.getZ();
+        double dist = Math.hypot(dx, dz);
+        if (dist < 0.05) {
+            dx = 0.0;
+            dz = 1.0;
+            dist = 1.0;
+        }
+        double rx = dx / dist; // radial unit outward
+        double rz = dz / dist;
+
+        // Flip strafe direction randomly every 1.1s-2.4s OR if nearing a wall
+        if (gameTime >= botNextStrafeFlipTick) {
+            botStrafeDir = ThreadLocalRandom.current().nextBoolean() ? 1 : -1;
+            botNextStrafeFlipTick = gameTime + ThreadLocalRandom.current().nextLong(22L, 48L);
+        }
+
+        // Tangential unit vector for circling around the player
+        double tx = -rz * botStrafeDir;
+        double tz = rx * botStrafeDir;
+
+        // Ideal CPvP duel distance: ~4.2 blocks (backs up if < 3.1, closes in if > 5.4)
+        double radialPush = 0.0;
+        if (dist < 3.1) {
+            radialPush = 0.85;
+        } else if (dist > 5.4) {
+            radialPush = -0.95;
+        }
+
+        double goalX = bot.getX() + (tx * 2.4) + (rx * radialPush * 2.0);
+        double goalZ = bot.getZ() + (tz * 2.4) + (rz * radialPush * 2.0);
+
+        // Bounce strafe direction away from arena walls cleanly
+        double softWall = ARENA_HALF_SIZE - 2.6;
+        if (Math.abs(goalX) > softWall || Math.abs(goalZ) > softWall) {
+            botStrafeDir = -botStrafeDir;
+            tx = -tx;
+            tz = -tz;
+            // Pull gently back toward arena center
+            goalX = Math.max(-softWall, Math.min(softWall, bot.getX() + tx * 2.2 - Math.signum(bot.getX()) * 0.9));
+            goalZ = Math.max(-softWall, Math.min(softWall, bot.getZ() + tz * 2.2 - Math.signum(bot.getZ()) * 0.9));
+        }
+
+        bot.setSprinting(true);
+        bot.getMoveControl().setWantedPosition(goalX, floorY + 1.0, goalZ, 1.48);
+
+        // Sprint-jump rhythm + hop cleanly over placed anchors/obsidian
+        if (bot.onGround()) {
+            if (bot.horizontalCollision || gameTime >= botNextJumpTick) {
+                bot.jumpFromGround();
+                botNextJumpTick = gameTime + ThreadLocalRandom.current().nextLong(18L, 36L);
+            }
         }
     }
 
-    private static void spawnPracticeDummy(MinecraftServer server, ServerLevel level, int floorY) {
+    private void spawnTargetBot(MinecraftServer server, ServerLevel level, int floorY) {
         Husk husk = EntityTypes.HUSK.create(level, EntitySpawnReason.COMMAND);
         if (husk == null) {
             return;
@@ -831,7 +990,7 @@ public final class PracticeArenaManager {
         husk.snapTo(DUMMY_SPAWN_X, floorY + 1.0, DUMMY_SPAWN_Z, 180.0f, 0.0f);
         husk.setYHeadRot(180.0f);
         husk.setYBodyRot(180.0f);
-        husk.setNoAi(true);
+        husk.setNoAi(botMode == BotMode.STAND);
         husk.setSilent(true);
         husk.setPersistenceRequired();
         husk.setCustomName(Component.literal(DUMMY_NAME).withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD));
@@ -854,13 +1013,13 @@ public final class PracticeArenaManager {
         level.addFreshEntity(husk);
     }
 
-    private static void repairDummyArmor(MinecraftServer server, Husk dummy) {
+    private static void repairBotArmor(MinecraftServer server, Husk bot) {
         EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
         Item[] items = {Items.NETHERITE_HELMET, Items.NETHERITE_CHESTPLATE, Items.NETHERITE_LEGGINGS, Items.NETHERITE_BOOTS};
         for (int i = 0; i < slots.length; i++) {
-            ItemStack st = dummy.getItemBySlot(slots[i]);
+            ItemStack st = bot.getItemBySlot(slots[i]);
             if (st.isEmpty()) {
-                dummy.setItemSlot(slots[i], createEnchantedArmor(server, items[i], slots[i] == EquipmentSlot.LEGS));
+                bot.setItemSlot(slots[i], createEnchantedArmor(server, items[i], slots[i] == EquipmentSlot.LEGS));
             } else if (isBelowHalfDurability(st)) {
                 st.setDamageValue(0);
             }
@@ -868,33 +1027,89 @@ public final class PracticeArenaManager {
     }
 
     // -------------------------------------------------------------------------
-    // Optional Auto-Pop Reflex Pressure Mode
+    // Real Auto-Pop & Double-Pop Follow-Up (Safe — Never Kills Player!)
     // -------------------------------------------------------------------------
 
-    private static void triggerAutoPopPressure(ServerLevel level, ServerPlayer player) {
+    private static void triggerControlledPop(ServerLevel level, ServerPlayer player) {
         if (!player.isAlive() || player.isCreative() || player.isSpectator()) {
             return;
         }
-        // Only deal controlled pop damage when player is actually holding a Totem in offhand!
         if (!player.getOffhandItem().is(Items.TOTEM_OF_UNDYING)) {
             return;
         }
-        // Magic damage bypasses armor but does NOT bypass invulnerability, so checkTotemDeathProtection
-        // cleanly pops the offhand totem without killing the player, firing live Re-Totem Stopwatch!
         player.hurtServer(level, level.damageSources().magic(), 120.0f);
     }
 
-    private static long randomAutoPopDelayTicks() {
-        return ThreadLocalRandom.current().nextLong(AUTO_POP_MIN_TICKS, AUTO_POP_MAX_TICKS + 1L);
+    private static void triggerDoublePopFollowUp(ServerLevel level, ServerPlayer player) {
+        if (!player.isAlive() || player.isCreative() || player.isSpectator()) {
+            return;
+        }
+        boolean holdingAnyTotem = player.getMainHandItem().is(Items.TOTEM_OF_UNDYING)
+            || player.getOffhandItem().is(Items.TOTEM_OF_UNDYING);
+        if (holdingAnyTotem) {
+            // Player successfully double-handed or re-totemed in time -> fire the real 2nd pop!
+            player.hurtServer(level, level.damageSources().magic(), 120.0f);
+        } else {
+            // Missed the double-hand window -> notify cleanly without killing the player!
+            QuickTotemModule qt = QuickTotemModule.getActive();
+            if (qt != null) {
+                qt.onDoublePopMissed();
+            }
+        }
     }
 
     // -------------------------------------------------------------------------
-    // Command Controls (/cpuc train restock | dummy | autopop | reset)
+    // Mode Presets & ClickGUI / Command Controls
     // -------------------------------------------------------------------------
 
     /**
-     * Returns whether the local client is currently inside a singleplayer marked CPUC Practice World.
+     * Applies a 1-click Practice Arena Mode preset ({@code QUICK_ANCHOR}, {@code QUICK_TOTEM}, or {@code FREE_PRACTICE}).
      */
+    public void applyArenaMode(ArenaMode mode, Minecraft mc) {
+        if (mode == null) {
+            return;
+        }
+        this.arenaMode = mode;
+        QuickAnchorModule qa = QuickAnchorModule.getActive();
+        QuickTotemModule qt = QuickTotemModule.getActive();
+
+        switch (mode) {
+            case QUICK_ANCHOR -> {
+                setAutoPopPressure(false);
+                if (qa != null) {
+                    qa.setEnabled(true);
+                }
+                if (qt != null) {
+                    qt.stopPractice();
+                }
+                if (botMode == BotMode.OFF) {
+                    setBotMode(BotMode.STRAFE, mc);
+                }
+            }
+            case QUICK_TOTEM -> {
+                if (qt != null) {
+                    qt.startPractice(qt.getPracticeMode());
+                } else {
+                    setAutoPopPressure(true);
+                }
+            }
+            case FREE_PRACTICE -> {
+                setAutoPopPressure(false);
+                if (qa != null) {
+                    qa.setEnabled(true);
+                }
+                if (qt != null) {
+                    qt.setEnabled(true);
+                    qt.stopPractice();
+                }
+                if (botMode == BotMode.OFF) {
+                    setBotMode(BotMode.STRAFE, mc);
+                }
+            }
+        }
+        save();
+    }
+
     public boolean isCurrentlyInPracticeWorld(Minecraft mc) {
         if (mc == null || !mc.hasSingleplayerServer() || mc.getSingleplayerServer() == null) {
             return false;
@@ -903,66 +1118,61 @@ public final class PracticeArenaManager {
         return !worldId.isEmpty() && isPracticeWorld(worldId);
     }
 
-    /**
-     * Toggles Auto-Restock and immediately applies a kit restock if enabled in singleplayer.
-     */
     public boolean toggleAutoRestock(Minecraft mc) {
         boolean next = !this.autoRestock;
         setAutoRestock(next);
         if (next && mc != null && mc.hasSingleplayerServer() && mc.getSingleplayerServer() != null && mc.player != null) {
             IntegratedServer server = mc.getSingleplayerServer();
             UUID uuid = mc.player.getUUID();
+            int totemSlot = lastKnownHotbarTotemSlot;
             server.execute(() -> {
                 ServerPlayer player = server.getPlayerList().getPlayer(uuid);
                 if (player != null) {
-                    restockPlayerKit(server, player, player.getOffhandItem().isEmpty());
+                    restockPlayerKitInPlace(server, player, totemSlot, player.getOffhandItem().isEmpty());
                 }
             });
         }
         return next;
     }
 
-    /**
-     * Toggles Auto-Re-Toteming Practice Dummy in the Practice World (spawns when enabled, removes when disabled).
-     */
-    public boolean toggleAutoDummy(Minecraft mc) {
-        boolean next = !this.autoDummy;
-        setAutoDummy(next);
-        if (mc != null && mc.hasSingleplayerServer() && mc.getSingleplayerServer() != null) {
+    public BotMode cycleBotMode(Minecraft mc) {
+        BotMode next = this.botMode.next();
+        setBotMode(next, mc);
+        return next;
+    }
+
+    public void setBotMode(BotMode mode, Minecraft mc) {
+        if (mode == null) {
+            return;
+        }
+        this.botMode = mode;
+        save();
+        if (mc != null && mc.hasSingleplayerServer() && mc.getSingleplayerServer() != null && mc.player != null) {
             IntegratedServer server = mc.getSingleplayerServer();
             if (isPracticeWorld(resolveWorldId(server))) {
+                UUID uuid = mc.player.getUUID();
                 server.execute(() -> {
                     ServerLevel overworld = server.overworld();
-                    if (overworld == null) {
+                    ServerPlayer player = server.getPlayerList().getPlayer(uuid);
+                    if (overworld == null || player == null) {
                         return;
                     }
-                    if (next) {
-                        maintainPracticeDummy(server, overworld, cachedFloorY);
+                    if (mode == BotMode.OFF) {
+                        removeTargetBots(overworld, cachedFloorY);
                     } else {
-                        removePracticeDummies(overworld, cachedFloorY);
+                        maintainAndDriveTargetBot(server, overworld, player, cachedFloorY);
                     }
                 });
             }
         }
-        return next;
     }
 
-    /**
-     * Toggles optional Auto-Pop Reflex Pressure Mode (4-7s random pops in Survival while holding offhand Totem).
-     */
     public boolean toggleAutoPopPressure() {
         boolean next = !this.autoPopPressure;
         setAutoPopPressure(next);
-        this.nextAutoPopTick = next ? (sessionTickCounter + randomAutoPopDelayTicks()) : -1L;
         return next;
     }
 
-    /**
-     * Rebuilds the Obsidian CPvP Arena, clears clutter, restocks kit + offhand Totem, respawns the
-     * Practice Dummy, and teleports the player cleanly back to the dueling start position.
-     *
-     * @return {@code true} if scheduled inside a marked singleplayer Practice World
-     */
     public boolean resetPracticeArena(Minecraft mc) {
         if (mc == null || !mc.hasSingleplayerServer() || mc.getSingleplayerServer() == null || mc.player == null) {
             return false;
@@ -978,6 +1188,21 @@ public final class PracticeArenaManager {
                 bootstrapOnServer(server, playerUuid, true);
             } catch (Throwable t) {
                 LOGGER.warn("[CPUC-Practice] Failed to reset Practice Arena", t);
+            }
+        });
+        return true;
+    }
+
+    public boolean giveKitNow(Minecraft mc) {
+        if (mc == null || !mc.hasSingleplayerServer() || mc.getSingleplayerServer() == null || mc.player == null) {
+            return false;
+        }
+        IntegratedServer server = mc.getSingleplayerServer();
+        UUID playerUuid = mc.player.getUUID();
+        server.execute(() -> {
+            ServerPlayer player = server.getPlayerList().getPlayer(playerUuid);
+            if (player != null) {
+                equipSavedOrDefaultKit(server, player);
             }
         });
         return true;
@@ -1007,31 +1232,27 @@ public final class PracticeArenaManager {
         return Collections.unmodifiableSet(new LinkedHashSet<>(practiceWorldIds));
     }
 
-    public boolean isAutoRestock() {
-        return autoRestock;
-    }
+    public boolean isAutoRestock() { return autoRestock; }
 
     public synchronized void setAutoRestock(boolean enabled) {
         this.autoRestock = enabled;
         save();
     }
 
-    public boolean isAutoDummy() {
-        return autoDummy;
-    }
+    public BotMode getBotMode() { return botMode; }
+    public ArenaMode getArenaMode() { return arenaMode; }
 
-    public synchronized void setAutoDummy(boolean enabled) {
-        this.autoDummy = enabled;
-        save();
-    }
-
-    public boolean isAutoPopPressure() {
-        return autoPopPressure;
-    }
+    public boolean isAutoPopPressure() { return autoPopPressure; }
 
     public synchronized void setAutoPopPressure(boolean enabled) {
         this.autoPopPressure = enabled;
+        this.nextAutoPopTick = -1L;
+        this.pendingDoublePopTick = -1L;
         save();
+    }
+
+    public synchronized boolean hasSavedHotbarLayout() {
+        return savedHotbarItems.size() == 9;
     }
 
     public synchronized void load() {
@@ -1053,8 +1274,25 @@ public final class PracticeArenaManager {
                 }
             }
             this.autoRestock = state.autoRestock;
-            this.autoDummy = state.autoDummy;
             this.autoPopPressure = state.autoPopPressure;
+            if (state.botMode != null) {
+                try {
+                    this.botMode = BotMode.valueOf(state.botMode);
+                } catch (IllegalArgumentException ignored) {
+                    this.botMode = BotMode.STRAFE;
+                }
+            }
+            if (state.arenaMode != null) {
+                try {
+                    this.arenaMode = ArenaMode.valueOf(state.arenaMode);
+                } catch (IllegalArgumentException ignored) {
+                    this.arenaMode = ArenaMode.FREE_PRACTICE;
+                }
+            }
+            this.savedHotbarItems.clear();
+            if (state.savedHotbarItems != null && state.savedHotbarItems.size() == 9) {
+                this.savedHotbarItems.addAll(state.savedHotbarItems);
+            }
         } catch (IOException | JsonParseException e) {
             LOGGER.warn("[CPUC-Practice] Failed to load {}; using defaults", configFile, e);
         }
@@ -1067,8 +1305,10 @@ public final class PracticeArenaManager {
         PersistedState state = new PersistedState();
         state.practiceWorldIds = new ArrayList<>(practiceWorldIds);
         state.autoRestock = this.autoRestock;
-        state.autoDummy = this.autoDummy;
         state.autoPopPressure = this.autoPopPressure;
+        state.botMode = this.botMode.name();
+        state.arenaMode = this.arenaMode.name();
+        state.savedHotbarItems = new ArrayList<>(this.savedHotbarItems);
 
         try {
             Path parent = configFile.getParent();
@@ -1093,6 +1333,69 @@ public final class PracticeArenaManager {
     // Helpers
     // -------------------------------------------------------------------------
 
+    private static boolean ensureArmorPiece(
+        MinecraftServer server, ServerPlayer player, EquipmentSlot slot, Item armorItem, boolean blastProtection
+    ) {
+        ItemStack current = player.getItemBySlot(slot);
+        if (current.isEmpty()) {
+            player.setItemSlot(slot, createEnchantedArmor(server, armorItem, blastProtection));
+            return true;
+        }
+        if (isBelowHalfDurability(current)) {
+            current.setDamageValue(0);
+            return true;
+        }
+        return false;
+    }
+
+    private static int countItemInMainInventory(Inventory inv, Item item) {
+        return countItemInRange(inv, item, 0, 36);
+    }
+
+    private static int countItemInRange(Inventory inv, Item item, int start, int endExclusive) {
+        int total = 0;
+        for (int i = start; i < endExclusive; i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.is(item)) {
+                total += st.getCount();
+            }
+        }
+        return total;
+    }
+
+    private static boolean isBelowHalfDurability(ItemStack stack) {
+        if (stack.isEmpty() || stack.getMaxDamage() <= 0) {
+            return false;
+        }
+        return stack.getDamageValue() > (stack.getMaxDamage() / 2);
+    }
+
+    private static ItemStack createEnchantedArmor(MinecraftServer server, Item item, boolean blastProtection) {
+        ItemStack stack = new ItemStack(item);
+        applyEnchant(server, stack, blastProtection ? Enchantments.BLAST_PROTECTION : Enchantments.PROTECTION, 4);
+        applyEnchant(server, stack, Enchantments.UNBREAKING, 3);
+        return stack;
+    }
+
+    private static ItemStack createEnchantedTool(MinecraftServer server, Item item, boolean isSword) {
+        ItemStack stack = new ItemStack(item);
+        applyEnchant(server, stack, isSword ? Enchantments.SHARPNESS : Enchantments.EFFICIENCY, 5);
+        applyEnchant(server, stack, Enchantments.UNBREAKING, 3);
+        return stack;
+    }
+
+    private static void applyEnchant(
+        MinecraftServer server, ItemStack stack, ResourceKey<Enchantment> key, int level
+    ) {
+        try {
+            server.registryAccess()
+                .lookup(Registries.ENCHANTMENT)
+                .flatMap(lookup -> lookup.get(key))
+                .ifPresent(holder -> stack.enchant(holder, level));
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static String resolveWorldId(MinecraftServer server) {
         try {
             Path root = server.getWorldPath(LevelResource.ROOT).normalize();
@@ -1104,28 +1407,40 @@ public final class PracticeArenaManager {
     }
 
     private static AABB arenaSearchBox(int floorY, double radius) {
-        return new AABB(
-            -radius, floorY - 12.0, -radius,
-            radius, floorY + 24.0, radius
-        );
+        return new AABB(-radius, floorY - 12.0, -radius, radius, floorY + 24.0, radius);
     }
 
-    private static Optional<Integer> readSavedFloorY(Path metaFile) {
+    private record ArenaMeta(int version, int floorY) {
+    }
+
+    private static Optional<ArenaMeta> readArenaMeta(Path metaFile) {
         if (metaFile == null || !Files.isRegularFile(metaFile)) {
             return Optional.empty();
         }
         try {
             String raw = Files.readString(metaFile, StandardCharsets.UTF_8).trim();
-            if (raw.startsWith("floorY=")) {
-                return Optional.of(Integer.parseInt(raw.substring("floorY=".length()).trim()));
+            if (raw.startsWith("v")) {
+                int semi = raw.indexOf(';');
+                if (semi > 1) {
+                    int ver = Integer.parseInt(raw.substring(1, semi).trim());
+                    String rest = raw.substring(semi + 1).trim();
+                    int fy = rest.startsWith("floorY=")
+                        ? Integer.parseInt(rest.substring("floorY=".length()).trim())
+                        : Integer.parseInt(rest);
+                    return Optional.of(new ArenaMeta(ver, fy));
+                }
             }
-            return Optional.of(Integer.parseInt(raw));
+            // Legacy v1 format ("floorY=-61") -> triggers seamless auto-upgrade to v2 walled arena!
+            int fy = raw.startsWith("floorY=")
+                ? Integer.parseInt(raw.substring("floorY=".length()).trim())
+                : Integer.parseInt(raw);
+            return Optional.of(new ArenaMeta(1, fy));
         } catch (Exception ignored) {
             return Optional.empty();
         }
     }
 
-    private static void writeSavedFloorY(Path metaFile, int floorY) {
+    private static void writeArenaMeta(Path metaFile, int version, int floorY) {
         if (metaFile == null) {
             return;
         }
@@ -1134,7 +1449,7 @@ public final class PracticeArenaManager {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            Files.writeString(metaFile, "floorY=" + floorY + "\n", StandardCharsets.UTF_8);
+            Files.writeString(metaFile, "v" + version + ";floorY=" + floorY + "\n", StandardCharsets.UTF_8);
         } catch (IOException e) {
             LOGGER.warn("[CPUC-Practice] Failed to write arena metadata {}", metaFile, e);
         }
@@ -1143,7 +1458,9 @@ public final class PracticeArenaManager {
     private static final class PersistedState {
         List<String> practiceWorldIds = new ArrayList<>();
         boolean autoRestock = true;
-        boolean autoDummy = true;
         boolean autoPopPressure = false;
+        String botMode = BotMode.STRAFE.name();
+        String arenaMode = ArenaMode.FREE_PRACTICE.name();
+        List<String> savedHotbarItems = new ArrayList<>();
     }
 }

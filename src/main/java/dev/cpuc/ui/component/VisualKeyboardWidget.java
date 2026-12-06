@@ -71,11 +71,10 @@ public final class VisualKeyboardWidget {
     );
 
     private static final List<PickerTarget> DRILL_TARGETS = List.of(
-            new PickerTarget("anchor_spam", "Anchor Spam", "Hotkey Drill", 0, 0),
-            new PickerTarget("crystal_double_tap", "Crystal 2x", "Hotkey Drill", 0, 0),
-            new PickerTarget("re_totem_flow", "Re-Totem Flow", "Hotkey Drill", 0, 0),
-            new PickerTarget("mixed_cpvp", "Mixed CPvP", "Hotkey Drill", 0, 0),
-            new PickerTarget("flash_reflex", "Flash Reflex", "Re-Totem Reflex", 0, 0)
+            new PickerTarget("quick_anchor", "Quick Anchoring", "Anchor Speed", 0, 0),
+            new PickerTarget("quick_totem", "Quick Totem (Offhand)", "Auto-Pop / Flash", 0, 0),
+            new PickerTarget("double_hand", "Double-Handing", "Hotbar Totem", 0, 0),
+            new PickerTarget("escalating_totem", "Escalating Totem", "Speed Streak", 0, 0)
     );
 
     private static final List<KeyDef> KEY_LAYOUT = buildKeyLayout();

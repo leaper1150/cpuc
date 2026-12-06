@@ -65,7 +65,6 @@
     "system.BlockEntityCullingMixin",
     "system.EntityDistanceCullingMixin",
     "training.TrainingActionMixin",
-    "training.TrainingSwingMixin",
     "ui.LoadingOverlayMixin",
     "ui.ProgressScreensMixin"
   ],
