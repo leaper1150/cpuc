@@ -43,11 +43,15 @@ public final class HudEditorScreen extends Screen {
     private static final float GLOBAL_SCALE_STEP = 0.10f;
 
     private final Screen parent;
+    private final long openedAtMs = System.currentTimeMillis();
 
     private boolean snapEnabled = true;
     private HudModule draggedHud = null;
     private HudModule resizingHud = null;
     private HudModule selectedHud = null;
+    private boolean keyboardNavActive = false;
+    private int lastMouseX = -1;
+    private int lastMouseY = -1;
     private float dragGrabOffsetX = 0.0f;
     private float dragGrabOffsetY = 0.0f;
     private float resizeAnchorX = 0.0f;
@@ -199,6 +203,11 @@ public final class HudEditorScreen extends Screen {
         if (toastTimer > 0.0f) {
             toastTimer = Math.max(0.0f, toastTimer - dt);
         }
+        if (lastMouseX >= 0 && (Math.abs(mouseX - lastMouseX) > 2 || Math.abs(mouseY - lastMouseY) > 2)) {
+            keyboardNavActive = false;
+        }
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
 
         // Compute bottom toolbar geometry upfront so tag bars avoid overlapping it
         computeToolbarLayout(barOpen);
@@ -345,6 +354,9 @@ public final class HudEditorScreen extends Screen {
             GlassRenderer.drawRoundedRect(gui, x, y, w, h, radii, 0, outlineCol, (dragging || resizing) ? 1.45f : 1.0f);
             GlassRenderer.drawSpotlightBorder(gui, x, y, w, h, radii, mouseX, mouseY, theme.accentPrimary(),
                     (dragging || resizing) ? 1.0f : 0.85f);
+            if (selected && keyboardNavActive && !dragging && !resizing) {
+                ClickGuiScreen.drawFocusRing(gui, x, y, w, h, radii, theme, 1.0f);
+            }
 
             // Draggable 10x10px glowing bottom-right L-bracket + crystal diamond resize handle
             boolean handleHot = resizing || isInsideResizeHandle(mouseX, mouseY, x, y, w, h);
@@ -577,8 +589,8 @@ public final class HudEditorScreen extends Screen {
         barW = padX * 2.0f + diamondZone + snapBtnW + scaleGroupW + resetBtnW + menuBtnW + doneBtnW + gap * 4.0f;
         barH = 26.0f;
         barX = (this.width - barW) * 0.5f;
-        float targetBarY = this.height - 46.0f;
-        barY = targetBarY + (1.0f - open) * 14.0f;
+        float targetBarY = Math.min(this.height - 46.0f, Math.max(82.0f, this.height * 0.25f));
+        barY = targetBarY - (1.0f - open) * 14.0f;
 
         btnH = 18.0f;
         btnY = barY + (barH - btnH) * 0.5f;
@@ -769,7 +781,7 @@ public final class HudEditorScreen extends Screen {
     }
 
     private void renderHintBar(GuiGraphicsExtractor gui, float alpha, Theme theme) {
-        String hint = "DRAG TO MOVE  //  DRAG CORNER OR SCROLL TO RESIZE  //  R-CLICK SETTINGS";
+        String hint = "DRAG OR TAB+ARROWS TO MOVE  //  CORNER, SCROLL OR +/- TO SCALE  //  SPACE TOGGLE  //  R-CLICK SETTINGS";
         float rawHintW = Math.max(1.0f, CpucFonts.kickerWidth(hint, 1.0f));
         float hintScale = Math.min(0.60f, Math.max(0.38f, (this.width - 24.0f) / rawHintW));
         float hintW = CpucFonts.kickerWidth(hint, hintScale);
@@ -858,6 +870,7 @@ public final class HudEditorScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        keyboardNavActive = false;
         double mx = event.x();
         double my = event.y();
 
@@ -1103,16 +1116,57 @@ public final class HudEditorScreen extends Screen {
         int hudEditorKey = CpucClient.getInstance().keybindManager()
                 .requireGlobalSetting(KeybindManager.BIND_HUD_EDITOR).getKeyCode();
 
-        if (key == GLFW.GLFW_KEY_ESCAPE || (hudEditorKey != KeybindSetting.UNBOUND && key == hudEditorKey)) {
+        if (key == GLFW.GLFW_KEY_ESCAPE) {
             onClose();
             return true;
         }
+        if (hudEditorKey != KeybindSetting.UNBOUND && key == hudEditorKey) {
+            if (System.currentTimeMillis() - openedAtMs >= 120L) {
+                onClose();
+            }
+            return true;
+        }
 
-        // Precision arrow-key micro-nudging & +/- keyboard scaling for selected HUD widget
+        List<HudModule> huds = CpucClient.getInstance().moduleManager().getHudModules();
+
+        // Tab / Shift+Tab cycles selected HUD widget across all HUD modules
+        if (key == GLFW.GLFW_KEY_TAB && !huds.isEmpty()) {
+            int curIdx = selectedHud == null ? -1 : huds.indexOf(selectedHud);
+            int nextIdx;
+            if (event.hasShiftDown()) {
+                nextIdx = curIdx <= 0 ? huds.size() - 1 : curIdx - 1;
+            } else {
+                nextIdx = (curIdx + 1) % huds.size();
+            }
+            selectedHud = huds.get(nextIdx);
+            keyboardNavActive = true;
+            CpucClient.getInstance().playTactileClick(1.15f);
+            showToast("Selected: " + selectedHud.getName() + (selectedHud.isEnabled() ? "" : " [OFF]"));
+            return true;
+        }
+
+        // Auto-select first HUD if arrow key pressed while none selected
+        if (selectedHud == null && !huds.isEmpty()
+                && (key == GLFW.GLFW_KEY_LEFT || key == GLFW.GLFW_KEY_RIGHT
+                || key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN)) {
+            selectedHud = huds.get(0);
+            keyboardNavActive = true;
+        }
+
+        // Precision arrow-key nudging, +/- scaling & Space/Enter toggle for selected HUD widget
         if (selectedHud != null) {
+            if (key == GLFW.GLFW_KEY_SPACE || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+                selectedHud.toggle();
+                keyboardNavActive = true;
+                recomputeMergedDockStates();
+                CpucClient.getInstance().playTactileClick(selectedHud.isEnabled() ? 1.28f : 0.96f);
+                showToast(selectedHud.getName() + (selectedHud.isEnabled() ? " shown" : " hidden"));
+                return true;
+            }
             if (key == GLFW.GLFW_KEY_EQUAL || key == GLFW.GLFW_KEY_KP_ADD) {
                 float next = Math.round((selectedHud.getScale() + TAG_SCALE_STEP) * 20.0f) / 20.0f;
                 applyHudScale(selectedHud, next);
+                keyboardNavActive = true;
                 recomputeMergedDockStates();
                 CpucClient.getInstance().playTactileClick(1.24f);
                 showToast(selectedHud.getName() + " scale: " + String.format(Locale.ROOT, "%.2fx", selectedHud.getScale()));
@@ -1121,13 +1175,14 @@ public final class HudEditorScreen extends Screen {
             if (key == GLFW.GLFW_KEY_MINUS || key == GLFW.GLFW_KEY_KP_SUBTRACT) {
                 float next = Math.round((selectedHud.getScale() - TAG_SCALE_STEP) * 20.0f) / 20.0f;
                 applyHudScale(selectedHud, next);
+                keyboardNavActive = true;
                 recomputeMergedDockStates();
                 CpucClient.getInstance().playTactileClick(0.96f);
                 showToast(selectedHud.getName() + " scale: " + String.format(Locale.ROOT, "%.2fx", selectedHud.getScale()));
                 return true;
             }
 
-            float step = event.hasShiftDown() ? 5.0f : 1.0f;
+            float step = event.hasShiftDown() ? 10.0f : 1.0f;
             float nx = selectedHud.resolveScreenX(this.width);
             float ny = selectedHud.resolveScreenY(this.height);
             boolean moved = false;
@@ -1146,6 +1201,7 @@ public final class HudEditorScreen extends Screen {
             }
             if (moved) {
                 selectedHud.setPositionFromScreen(nx, ny, this.width, this.height);
+                keyboardNavActive = true;
                 recomputeMergedDockStates();
                 return true;
             }

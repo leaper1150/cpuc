@@ -11,6 +11,7 @@ public enum Category {
     ANIMATIONS("Animations", "ANIMATIONS // MOTION", "animations"),
     CAMERA("Camera", "CAMERA // OPTICS", "camera"),
     CHAT_QOL("Chat & QoL", "CHAT & QOL // UTILITY", "chat_qol"),
+    TRAINING("Training", "TRAINING // CPVP LAB", "crystal"),
     SYSTEM("System", "SYSTEM // CORE", "system");
 
     private final String displayName;

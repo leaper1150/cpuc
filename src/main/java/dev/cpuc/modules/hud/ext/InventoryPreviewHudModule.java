@@ -48,8 +48,8 @@ public final class InventoryPreviewHudModule extends HudModule {
             "",
             KeybindSetting.UNBOUND,
             BindMode.TOGGLE,
-            0.5f, 1.0f,
-            0.0f, -104.0f,
+            0.5f, 0.5f,
+            0.0f, 54.0f,
             0.72f,
             COLS * CELL_SIZE + PAD * 2.0f,
             ROWS * CELL_SIZE + PAD * 2.0f

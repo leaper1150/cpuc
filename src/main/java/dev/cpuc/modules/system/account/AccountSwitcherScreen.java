@@ -50,6 +50,16 @@ public final class AccountSwitcherScreen extends Screen {
     private float scrollOffset = 0.0f;
     private float maxScroll = 0.0f;
 
+    // Keyboard navigation focus
+    // Normal view: 0..accounts-1 = saved accounts, accounts = Microsoft Login, accounts+1 = Offline Account, accounts+2 = Close
+    private int focusIndex = -1;
+    // Offline input bar: 0 = input field, 1 = Add, 2 = Cancel
+    private int offlineFocus = 0;
+    // Device-code overlay: 0 = Open URL, 1 = Copy Code, 2 = Cancel/Close
+    private int dcFocus = -1;
+    private int lastMouseX = -1;
+    private int lastMouseY = -1;
+
     // Layout rects
     private float panelX, panelY, panelW, panelH;
     private float listX, listY, listW, listH;
@@ -88,6 +98,11 @@ public final class AccountSwitcherScreen extends Screen {
         super.init();
         openSpring.snapTo(0.0f);
         openSpring.setTarget(1.0f);
+        focusIndex = -1;
+        offlineFocus = 0;
+        dcFocus = -1;
+        lastMouseX = -1;
+        lastMouseY = -1;
         if (service != null) {
             service.syncActiveAccountFromMinecraft();
         }
@@ -123,6 +138,12 @@ public final class AccountSwitcherScreen extends Screen {
 
         float open = ColorMath.clamp(openSpring.update(dt), 0.0f, 1.0f);
         caretBlinkTimer += dt;
+        if (lastMouseX >= 0 && (Math.abs(mouseX - lastMouseX) > 2 || Math.abs(mouseY - lastMouseY) > 2)) {
+            focusIndex = -1;
+            dcFocus = -1;
+        }
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
 
         // Atmospheric backdrop
         renderBackdrop(gui, mouseX, mouseY, elapsed, theme, style);
@@ -307,9 +328,14 @@ public final class AccountSwitcherScreen extends Screen {
             ColorMath.withAlphaF(theme.accentPrimary(), 0.85f * open), 0.62f);
 
         // Close button
+        int accountCount = service != null ? service.getAccounts().size() : 0;
+        boolean focusClose = allowHover && !offlineInputOpen && focusIndex == accountCount + 2;
         boolean hoverClose = allowHover && UiDraw.isInside(mouseX, mouseY, closeX, closeY, closeS, closeS);
         UiDraw.drawGlassButton(gui, closeX, closeY, closeS, closeS, "", IconId.CLOSE,
-            hoverClose, false, true, mouseX, mouseY, theme, style);
+            hoverClose || focusClose, false, true, mouseX, mouseY, theme, style);
+        if (focusClose) {
+            drawFocusRing(gui, closeX, closeY, closeS, closeS, buttonRadii(closeS, theme), theme, open);
+        }
 
         // Header divider
         GlassRenderer.drawRoundedRect(
@@ -355,9 +381,11 @@ public final class AccountSwitcherScreen extends Screen {
         float curY = listY - scrollOffset;
         boolean busy = service != null && service.isSwitching();
 
-        for (AccountRecord rec : accounts) {
+        for (int idx = 0; idx < accounts.size(); idx++) {
+            AccountRecord rec = accounts.get(idx);
             if (curY + ROW_HEIGHT >= listY - 4.0f && curY <= listY + listH + 4.0f) {
                 boolean active = service != null && service.isRecordActive(rec);
+                boolean rowFocused = allowHover && !offlineInputOpen && focusIndex == idx;
                 boolean rowHovered = allowHover
                     && UiDraw.isInside(mouseX, mouseY, listX, listY, listW, listH)
                     && UiDraw.isInside(mouseX, mouseY, listX, curY, listW, ROW_HEIGHT);
@@ -365,7 +393,7 @@ public final class AccountSwitcherScreen extends Screen {
                 CornerRadii rowR = CornerRadii.uniform(8.0f);
                 int rowFill = active
                     ? ColorMath.withAlphaF(theme.accentPrimary(), 0.16f * open)
-                    : ColorMath.withAlphaF(theme.glassBaseColor(), (rowHovered ? 0.62f : 0.45f) * open);
+                    : ColorMath.withAlphaF(theme.glassBaseColor(), ((rowHovered || rowFocused) ? 0.62f : 0.45f) * open);
                 int rowBorder = active
                     ? ColorMath.withAlphaF(theme.accentPrimary(), 0.85f * open)
                     : (rowHovered
@@ -375,6 +403,9 @@ public final class AccountSwitcherScreen extends Screen {
                 GlassRenderer.drawRoundedRect(gui, listX, curY, listW, ROW_HEIGHT, rowR, rowFill, rowBorder, active ? 1.15f : 0.9f);
                 if (rowHovered) {
                     GlassRenderer.drawSpotlightBorder(gui, listX, curY, listW, ROW_HEIGHT, rowR, mouseX, mouseY, theme.accentPrimary(), 0.72f);
+                }
+                if (rowFocused) {
+                    drawFocusRing(gui, listX, curY, listW, ROW_HEIGHT, rowR, theme, open);
                 }
 
                 // Avatar head
@@ -465,13 +496,22 @@ public final class AccountSwitcherScreen extends Screen {
             gui, listX, msBtnY - 8.0f, listW, 1.0f, 0.5f,
             ColorMath.withAlphaF(0xFFFFFFFF, 0.10f * open)
         );
+        int accountCount = service != null ? service.getAccounts().size() : 0;
+        boolean focusMs = allowHover && focusIndex == accountCount;
+        boolean focusOff = allowHover && focusIndex == accountCount + 1;
         boolean hoverMs = allowHover && UiDraw.isInside(mouseX, mouseY, msBtnX, msBtnY, msBtnW, msBtnH);
         boolean hoverOff = allowHover && UiDraw.isInside(mouseX, mouseY, offBtnX, offBtnY, offBtnW, offBtnH);
 
         UiDraw.drawGlassButton(gui, msBtnX, msBtnY, msBtnW, msBtnH, "+ Microsoft Login", IconId.LOCK,
-            hoverMs, true, false, mouseX, mouseY, theme, style);
+            hoverMs || focusMs, true, false, mouseX, mouseY, theme, style);
+        if (focusMs) {
+            drawFocusRing(gui, msBtnX, msBtnY, msBtnW, msBtnH, buttonRadii(msBtnH, theme), theme, open);
+        }
         UiDraw.drawGlassButton(gui, offBtnX, offBtnY, offBtnW, offBtnH, "+ Offline Account", IconId.SYSTEM,
-            hoverOff, false, false, mouseX, mouseY, theme, style);
+            hoverOff || focusOff, false, false, mouseX, mouseY, theme, style);
+        if (focusOff) {
+            drawFocusRing(gui, offBtnX, offBtnY, offBtnW, offBtnH, buttonRadii(offBtnH, theme), theme, open);
+        }
     }
 
     private void renderOfflineInputBar(
@@ -487,11 +527,14 @@ public final class AccountSwitcherScreen extends Screen {
         GlassRenderer.drawRoundedRect(
             gui, offFieldX, offFieldY, offFieldW, offFieldH, fieldR,
             ColorMath.withAlphaF(0xFF070B14, 0.80f * open),
-            ColorMath.withAlphaF(theme.accentPrimary(), 0.80f * open),
+            ColorMath.withAlphaF(theme.accentPrimary(), (offlineFocus == 0 ? 0.90f : 0.45f) * open),
             1.0f
         );
+        if (allowHover && offlineFocus == 0) {
+            drawFocusRing(gui, offFieldX, offFieldY, offFieldW, offFieldH, fieldR, theme, open);
+        }
 
-        boolean showCaret = ((int) (caretBlinkTimer * 2.0f) & 1) == 0;
+        boolean showCaret = offlineFocus == 0 && ((int) (caretBlinkTimer * 2.0f) & 1) == 0;
         String display = offlineUsernameBuffer.isEmpty()
             ? "Enter offline username (1-16 chars)..."
             : offlineUsernameBuffer + (showCaret ? "_" : "");
@@ -506,10 +549,18 @@ public final class AccountSwitcherScreen extends Screen {
 
         boolean hoverAdd = allowHover && UiDraw.isInside(mouseX, mouseY, offAddX, offAddY, offAddW, offAddH);
         boolean hoverCancel = allowHover && UiDraw.isInside(mouseX, mouseY, offCancelX, offCancelY, offCancelW, offCancelH);
+        boolean focusAdd = allowHover && offlineFocus == 1;
+        boolean focusCancel = allowHover && offlineFocus == 2;
         UiDraw.drawGlassButton(gui, offAddX, offAddY, offAddW, offAddH, "Add", null,
-            hoverAdd, true, false, mouseX, mouseY, theme, style);
+            hoverAdd || focusAdd, true, false, mouseX, mouseY, theme, style);
+        if (focusAdd) {
+            drawFocusRing(gui, offAddX, offAddY, offAddW, offAddH, buttonRadii(offAddH, theme), theme, open);
+        }
         UiDraw.drawGlassButton(gui, offCancelX, offCancelY, offCancelW, offCancelH, "Cancel", null,
-            hoverCancel, false, true, mouseX, mouseY, theme, style);
+            hoverCancel || focusCancel, false, true, mouseX, mouseY, theme, style);
+        if (focusCancel) {
+            drawFocusRing(gui, offCancelX, offCancelY, offCancelW, offCancelH, buttonRadii(offCancelH, theme), theme, open);
+        }
     }
 
     private void renderDeviceCodeOverlay(
@@ -577,16 +628,27 @@ public final class AccountSwitcherScreen extends Screen {
         boolean hoverCancel = UiDraw.isInside(mouseX, mouseY, dcCancelX, dcCancelY, dcCancelW, dcCancelH);
 
         UiDraw.drawGlassButton(gui, dcOpenUrlX, dcOpenUrlY, dcOpenUrlW, dcOpenUrlH, "Open URL", null,
-            hoverOpen, true, false, mouseX, mouseY, theme, style);
+            hoverOpen || dcFocus == 0, true, false, mouseX, mouseY, theme, style);
+        if (dcFocus == 0) {
+            drawFocusRing(gui, dcOpenUrlX, dcOpenUrlY, dcOpenUrlW, dcOpenUrlH, buttonRadii(dcOpenUrlH, theme), theme, 1.0f);
+        }
         UiDraw.drawGlassButton(gui, dcCopyX, dcCopyY, dcCopyW, dcCopyH, "Copy Code", null,
-            hoverCopy, false, false, mouseX, mouseY, theme, style);
+            hoverCopy || dcFocus == 1, false, false, mouseX, mouseY, theme, style);
+        if (dcFocus == 1) {
+            drawFocusRing(gui, dcCopyX, dcCopyY, dcCopyW, dcCopyH, buttonRadii(dcCopyH, theme), theme, 1.0f);
+        }
         UiDraw.drawGlassButton(gui, dcCancelX, dcCancelY, dcCancelW, dcCancelH,
             login.phase() == AccountSwitcherService.LoginPhase.ERROR ? "Close" : "Cancel",
-            null, hoverCancel, false, true, mouseX, mouseY, theme, style);
+            null, hoverCancel || dcFocus == 2, false, true, mouseX, mouseY, theme, style);
+        if (dcFocus == 2) {
+            drawFocusRing(gui, dcCancelX, dcCancelY, dcCancelW, dcCancelH, buttonRadii(dcCancelH, theme), theme, 1.0f);
+        }
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        focusIndex = -1;
+        dcFocus = -1;
         if (event.button() != 0 || service == null) {
             return super.mouseClicked(event, doubleClick);
         }
@@ -671,6 +733,7 @@ public final class AccountSwitcherScreen extends Screen {
         if (UiDraw.isInside(mx, my, offBtnX, offBtnY, offBtnW, offBtnH)) {
             playClick(client, 1.20f);
             offlineInputOpen = true;
+            offlineFocus = 0;
             offlineUsernameBuffer = "";
             caretBlinkTimer = 0.0f;
             return true;
@@ -691,13 +754,20 @@ public final class AccountSwitcherScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
+        CpucClient client = CpucClient.getInstance();
+
+        boolean modalOverlay = service != null && (service.getLoginSession().isActive()
+                || service.getLoginSession().phase() == AccountSwitcherService.LoginPhase.ERROR);
+
         if (key == GLFW.GLFW_KEY_ESCAPE) {
-            if (service != null && (service.getLoginSession().isActive()
-                    || service.getLoginSession().phase() == AccountSwitcherService.LoginPhase.ERROR)) {
+            if (modalOverlay) {
+                playClick(client, 0.94f);
                 service.cancelMicrosoftLogin();
+                dcFocus = -1;
                 return true;
             }
             if (offlineInputOpen) {
+                playClick(client, 0.95f);
                 offlineInputOpen = false;
                 offlineUsernameBuffer = "";
                 return true;
@@ -706,24 +776,187 @@ public final class AccountSwitcherScreen extends Screen {
             return true;
         }
 
-        if (offlineInputOpen) {
-            if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
-                submitOfflineAccount();
+        // Keyboard navigation inside Device-Code login overlay
+        if (modalOverlay) {
+            AccountSwitcherService.LoginSession login = service.getLoginSession();
+            if (key == GLFW.GLFW_KEY_TAB || key == GLFW.GLFW_KEY_RIGHT || key == GLFW.GLFW_KEY_DOWN) {
+                if (key == GLFW.GLFW_KEY_TAB && event.hasShiftDown()) {
+                    dcFocus = dcFocus <= 0 ? 2 : dcFocus - 1;
+                } else {
+                    dcFocus = (dcFocus + 1) % 3;
+                }
+                playClick(client, 1.12f);
                 return true;
             }
-            if (key == GLFW.GLFW_KEY_BACKSPACE && !offlineUsernameBuffer.isEmpty()) {
+            if (key == GLFW.GLFW_KEY_LEFT || key == GLFW.GLFW_KEY_UP) {
+                dcFocus = dcFocus <= 0 ? 2 : dcFocus - 1;
+                playClick(client, 1.12f);
+                return true;
+            }
+            if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_SPACE) && dcFocus >= 0) {
+                if (dcFocus == 0) {
+                    playClick(client, 1.24f);
+                    String target = login.directVerificationUri() != null && !login.directVerificationUri().isBlank()
+                        ? login.directVerificationUri()
+                        : (login.verificationUri() != null && !login.verificationUri().isBlank()
+                            ? login.verificationUri()
+                            : "https://www.microsoft.com/link");
+                    service.openUriSafely(target);
+                } else if (dcFocus == 1) {
+                    playClick(client, 1.28f);
+                    if (login.userCode() != null && !login.userCode().isEmpty()) {
+                        service.copyToClipboardOnRenderThread(login.userCode());
+                    }
+                } else {
+                    playClick(client, 0.94f);
+                    service.cancelMicrosoftLogin();
+                    dcFocus = -1;
+                }
+                return true;
+            }
+            return true;
+        }
+
+        // Keyboard navigation & typing inside inline Offline Account input bar
+        if (offlineInputOpen) {
+            if (key == GLFW.GLFW_KEY_TAB) {
+                if (event.hasShiftDown()) {
+                    offlineFocus = offlineFocus <= 0 ? 2 : offlineFocus - 1;
+                } else {
+                    offlineFocus = (offlineFocus + 1) % 3;
+                }
+                playClick(client, 1.12f);
+                return true;
+            }
+            if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER
+                    || (key == GLFW.GLFW_KEY_SPACE && offlineFocus != 0)) {
+                if (offlineFocus == 2) {
+                    playClick(client, 0.95f);
+                    offlineInputOpen = false;
+                    offlineUsernameBuffer = "";
+                } else {
+                    playClick(client, 1.25f);
+                    submitOfflineAccount();
+                }
+                return true;
+            }
+            if (key == GLFW.GLFW_KEY_BACKSPACE && offlineFocus == 0 && !offlineUsernameBuffer.isEmpty()) {
                 offlineUsernameBuffer = offlineUsernameBuffer.substring(0, offlineUsernameBuffer.length() - 1);
                 return true;
             }
             return true;
         }
 
+        // Main view navigation: saved accounts (0..N-1), +Microsoft Login (N), +Offline Account (N+1), Close (N+2)
+        List<AccountRecord> accounts = service != null ? service.getAccounts() : List.of();
+        int count = accounts.size();
+        int totalFocusable = count + 3;
+
+        if (key == GLFW.GLFW_KEY_TAB) {
+            if (event.hasShiftDown()) {
+                focusIndex = focusIndex <= 0 ? totalFocusable - 1 : focusIndex - 1;
+            } else {
+                focusIndex = (focusIndex + 1) % totalFocusable;
+            }
+            ensureFocusedAccountVisible(count);
+            playClick(client, 1.12f);
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_DOWN || key == GLFW.GLFW_KEY_RIGHT) {
+            focusIndex = (focusIndex + 1) % totalFocusable;
+            ensureFocusedAccountVisible(count);
+            playClick(client, 1.12f);
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_LEFT) {
+            focusIndex = focusIndex <= 0 ? totalFocusable - 1 : focusIndex - 1;
+            ensureFocusedAccountVisible(count);
+            playClick(client, 1.12f);
+            return true;
+        }
+
+        if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_SPACE) && focusIndex >= 0) {
+            if (focusIndex < count && service != null) {
+                playClick(client, 1.25f);
+                service.switchToAccount(accounts.get(focusIndex));
+            } else if (focusIndex == count && service != null) {
+                playClick(client, 1.26f);
+                dcFocus = -1;
+                service.startMicrosoftDeviceCodeLogin();
+            } else if (focusIndex == count + 1) {
+                playClick(client, 1.20f);
+                offlineInputOpen = true;
+                offlineFocus = 0;
+                offlineUsernameBuffer = "";
+                caretBlinkTimer = 0.0f;
+            } else if (focusIndex == count + 2) {
+                playClick(client, 0.96f);
+                onClose();
+            }
+            return true;
+        }
+
+        if ((key == GLFW.GLFW_KEY_DELETE || key == GLFW.GLFW_KEY_BACKSPACE)
+                && focusIndex >= 0 && focusIndex < count && service != null) {
+            playClick(client, 0.90f);
+            service.removeAccount(accounts.get(focusIndex).id());
+            int nextTotal = Math.max(3, service.getAccounts().size() + 3);
+            focusIndex = Math.min(focusIndex, nextTotal - 1);
+            return true;
+        }
+
         return super.keyPressed(event);
+    }
+
+    private void ensureFocusedAccountVisible(int accountCount) {
+        if (focusIndex < 0 || focusIndex >= accountCount || listH <= 1.0f) {
+            return;
+        }
+        float rowTop = focusIndex * (ROW_HEIGHT + ROW_GAP);
+        float margin = 6.0f;
+        if (rowTop - margin < scrollOffset) {
+            scrollOffset = ColorMath.clamp(rowTop - margin, 0.0f, maxScroll);
+        } else if (rowTop + ROW_HEIGHT + margin > scrollOffset + listH) {
+            scrollOffset = ColorMath.clamp(rowTop + ROW_HEIGHT + margin - listH, 0.0f, maxScroll);
+        }
+    }
+
+    private static CornerRadii buttonRadii(float h, Theme theme) {
+        return CornerRadii.uniform(Math.min(theme.cornerRadius() * 0.85f, h * 0.45f));
+    }
+
+    private static void drawFocusRing(
+            GuiGraphicsExtractor gui,
+            float x, float y, float w, float h,
+            CornerRadii radii,
+            Theme theme,
+            float alpha
+    ) {
+        float a = ColorMath.clamp(alpha, 0.0f, 1.0f);
+        if (a <= 0.02f) {
+            return;
+        }
+        CornerRadii outer = new CornerRadii(
+                radii.topLeft() + 1.5f,
+                radii.topRight() + 1.5f,
+                radii.bottomRight() + 1.5f,
+                radii.bottomLeft() + 1.5f
+        );
+        GlassRenderer.drawRoundedRect(
+                gui, x - 1.5f, y - 1.5f, w + 3.0f, h + 3.0f, outer,
+                0, ColorMath.withAlphaF(theme.accentPrimary(), 0.28f * a), 2.2f
+        );
+        GlassRenderer.drawRoundedRect(
+                gui, x, y, w, h, radii,
+                ColorMath.withAlphaF(theme.accentPrimary(), 0.11f * a),
+                ColorMath.withAlphaF(theme.accentPrimary(), 0.96f * a),
+                1.4f
+        );
     }
 
     @Override
     public boolean charTyped(CharacterEvent event) {
-        if (offlineInputOpen) {
+        if (offlineInputOpen && offlineFocus == 0) {
             int cp = event.codepoint();
             if (offlineUsernameBuffer.length() < 16
                     && ((cp >= 'a' && cp <= 'z') || (cp >= 'A' && cp <= 'Z')

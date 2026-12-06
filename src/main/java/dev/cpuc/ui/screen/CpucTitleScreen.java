@@ -1,6 +1,8 @@
 package dev.cpuc.ui.screen;
 
 import dev.cpuc.CpucClient;
+import dev.cpuc.core.input.KeybindManager;
+import dev.cpuc.core.module.KeybindSetting;
 import dev.cpuc.core.theme.ColorMath;
 import dev.cpuc.core.theme.Theme;
 import dev.cpuc.engine.anim.Easings;
@@ -28,6 +30,7 @@ import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.component.ResolvableProfile;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * Flagship Prismatic Precision Title Screen for CPUC.
@@ -46,6 +49,12 @@ public final class CpucTitleScreen extends Screen {
     // Feedback toast
     private String toastMessage = "";
     private float toastTimer = 0.0f;
+
+    // Keyboard navigation focus (0:SP, 1:MP, 2:ClickGUI, 3:HUD, 4:Options, 5:Quit, 6:Theme, 7:Account)
+    private static final int FOCUS_COUNT = 8;
+    private int focusIndex = -1;
+    private int lastMouseX = -1;
+    private int lastMouseY = -1;
 
     // Cached interactive rects
     private float cardX, cardY, cardW, cardH;
@@ -79,6 +88,9 @@ public final class CpucTitleScreen extends Screen {
         introSpring.snapTo(0.0f);
         introSpring.setTarget(1.0f);
         introElapsed = 0.0f;
+        focusIndex = -1;
+        lastMouseX = -1;
+        lastMouseY = -1;
     }
 
     @Override
@@ -109,6 +121,11 @@ public final class CpucTitleScreen extends Screen {
         if (toastTimer > 0.0f) {
             toastTimer = Math.max(0.0f, toastTimer - dt);
         }
+        if (lastMouseX >= 0 && (Math.abs(mouseX - lastMouseX) > 2 || Math.abs(mouseY - lastMouseY) > 2)) {
+            focusIndex = -1;
+        }
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
 
         // 1. Full-screen animated crystal-caustic backdrop or hot-swapped title_bg.png
         renderTitleBackdrop(gui, mouseX, mouseY, elapsed, theme, style);
@@ -345,12 +362,16 @@ public final class CpucTitleScreen extends Screen {
         themePillX = cardX + pad + profW + 6.0f;
         themePillY = pillY;
         boolean hoverTheme = !themePicker.isVisible() && UiDraw.isInside(mouseX, mouseY, themePillX, themePillY, themePillW, themePillH);
+        boolean focusTheme = !themePicker.isVisible() && focusIndex == 6;
         GlassRenderer.drawRoundedRect(
                 gui, themePillX, themePillY, themePillW, themePillH, CornerRadii.pill(themePillH),
-                ColorMath.withAlphaF(theme.accentPrimary(), (hoverTheme ? 0.24f : 0.14f) * intro),
-                ColorMath.withAlphaF(theme.accentPrimary(), (hoverTheme ? 0.90f : 0.55f) * intro),
+                ColorMath.withAlphaF(theme.accentPrimary(), ((hoverTheme || focusTheme) ? 0.24f : 0.14f) * intro),
+                ColorMath.withAlphaF(theme.accentPrimary(), ((hoverTheme || focusTheme) ? 0.90f : 0.55f) * intro),
                 0.9f
         );
+        if (focusTheme) {
+            ClickGuiScreen.drawFocusRing(gui, themePillX, themePillY, themePillW, themePillH, CornerRadii.pill(themePillH), theme, intro);
+        }
         GlassRenderer.drawDiamondAccent(gui, themePillX + 9.0f, themePillY + themePillH * 0.5f, 5.0f,
                 ColorMath.withAlphaF(theme.accentPrimary(), intro));
         String clippedTheme = UiDraw.truncate(CpucFonts.Face.MONO, themeLabel, Math.max(16.0f, themePillW - 20.0f));
@@ -370,18 +391,54 @@ public final class CpucTitleScreen extends Screen {
         float e2 = Easings.easeOutCubic((introElapsed - 0.12f) / 0.24f);
         float e3 = Easings.easeOutCubic((introElapsed - 0.16f) / 0.24f);
 
-        UiDraw.drawGlassButton(gui, spX, spY + (1.0f - e0) * 6.0f, spW, spH, "Singleplayer", IconId.CRYSTAL,
-                allowHover && UiDraw.isInside(mouseX, mouseY, spX, spY, spW, spH), true, false, mouseX, mouseY, theme, style);
-        UiDraw.drawGlassButton(gui, mpX, mpY + (1.0f - e1) * 6.0f, mpW, mpH, "Multiplayer", IconId.SHIELD,
-                allowHover && UiDraw.isInside(mouseX, mouseY, mpX, mpY, mpW, mpH), false, false, mouseX, mouseY, theme, style);
-        UiDraw.drawGlassButton(gui, guiX, guiY + (1.0f - e2) * 6.0f, guiW, guiH, "ClickGUI", IconId.HUD,
-                allowHover && UiDraw.isInside(mouseX, mouseY, guiX, guiY, guiW, guiH), false, false, mouseX, mouseY, theme, style);
-        UiDraw.drawGlassButton(gui, hudX, hudY + (1.0f - e2) * 6.0f, hudW, hudH, "HUD Editor", IconId.PIN,
-                allowHover && UiDraw.isInside(mouseX, mouseY, hudX, hudY, hudW, hudH), false, false, mouseX, mouseY, theme, style);
-        UiDraw.drawGlassButton(gui, optX, optY + (1.0f - e3) * 6.0f, optW, optH, "Options", IconId.GEAR,
-                allowHover && UiDraw.isInside(mouseX, mouseY, optX, optY, optW, optH), false, false, mouseX, mouseY, theme, style);
-        UiDraw.drawGlassButton(gui, quitX, quitY + (1.0f - e3) * 6.0f, quitW, quitH, "Quit", IconId.CLOSE,
-                allowHover && UiDraw.isInside(mouseX, mouseY, quitX, quitY, quitW, quitH), false, true, mouseX, mouseY, theme, style);
+        float spDrawY = spY + (1.0f - e0) * 6.0f;
+        float mpDrawY = mpY + (1.0f - e1) * 6.0f;
+        float guiDrawY = guiY + (1.0f - e2) * 6.0f;
+        float hudDrawY = hudY + (1.0f - e2) * 6.0f;
+        float optDrawY = optY + (1.0f - e3) * 6.0f;
+        float quitDrawY = quitY + (1.0f - e3) * 6.0f;
+
+        boolean f0 = allowHover && focusIndex == 0;
+        boolean f1 = allowHover && focusIndex == 1;
+        boolean f2 = allowHover && focusIndex == 2;
+        boolean f3 = allowHover && focusIndex == 3;
+        boolean f4 = allowHover && focusIndex == 4;
+        boolean f5 = allowHover && focusIndex == 5;
+
+        UiDraw.drawGlassButton(gui, spX, spDrawY, spW, spH, "Singleplayer", IconId.CRYSTAL,
+                f0 || (allowHover && UiDraw.isInside(mouseX, mouseY, spX, spY, spW, spH)), true, false, mouseX, mouseY, theme, style);
+        if (f0) {
+            ClickGuiScreen.drawFocusRing(gui, spX, spDrawY, spW, spH, buttonRadii(spH, theme), theme, intro);
+        }
+        UiDraw.drawGlassButton(gui, mpX, mpDrawY, mpW, mpH, "Multiplayer", IconId.SHIELD,
+                f1 || (allowHover && UiDraw.isInside(mouseX, mouseY, mpX, mpY, mpW, mpH)), false, false, mouseX, mouseY, theme, style);
+        if (f1) {
+            ClickGuiScreen.drawFocusRing(gui, mpX, mpDrawY, mpW, mpH, buttonRadii(mpH, theme), theme, intro);
+        }
+        UiDraw.drawGlassButton(gui, guiX, guiDrawY, guiW, guiH, "ClickGUI", IconId.HUD,
+                f2 || (allowHover && UiDraw.isInside(mouseX, mouseY, guiX, guiY, guiW, guiH)), false, false, mouseX, mouseY, theme, style);
+        if (f2) {
+            ClickGuiScreen.drawFocusRing(gui, guiX, guiDrawY, guiW, guiH, buttonRadii(guiH, theme), theme, intro);
+        }
+        UiDraw.drawGlassButton(gui, hudX, hudDrawY, hudW, hudH, "HUD Editor", IconId.PIN,
+                f3 || (allowHover && UiDraw.isInside(mouseX, mouseY, hudX, hudY, hudW, hudH)), false, false, mouseX, mouseY, theme, style);
+        if (f3) {
+            ClickGuiScreen.drawFocusRing(gui, hudX, hudDrawY, hudW, hudH, buttonRadii(hudH, theme), theme, intro);
+        }
+        UiDraw.drawGlassButton(gui, optX, optDrawY, optW, optH, "Options", IconId.GEAR,
+                f4 || (allowHover && UiDraw.isInside(mouseX, mouseY, optX, optY, optW, optH)), false, false, mouseX, mouseY, theme, style);
+        if (f4) {
+            ClickGuiScreen.drawFocusRing(gui, optX, optDrawY, optW, optH, buttonRadii(optH, theme), theme, intro);
+        }
+        UiDraw.drawGlassButton(gui, quitX, quitDrawY, quitW, quitH, "Quit", IconId.CLOSE,
+                f5 || (allowHover && UiDraw.isInside(mouseX, mouseY, quitX, quitY, quitW, quitH)), false, true, mouseX, mouseY, theme, style);
+        if (f5) {
+            ClickGuiScreen.drawFocusRing(gui, quitX, quitDrawY, quitW, quitH, buttonRadii(quitH, theme), theme, intro);
+        }
+    }
+
+    private static CornerRadii buttonRadii(float h, Theme theme) {
+        return CornerRadii.uniform(Math.min(theme.cornerRadius() * 0.85f, h * 0.45f));
     }
 
     private void renderRightTelemetryChip(GuiGraphicsExtractor gui, float intro, Theme theme, GlassStyle style) {
@@ -435,16 +492,20 @@ public final class CpucTitleScreen extends Screen {
         avatarY = this.height - avatarH - (compact ? 10.0f : 14.0f) + (1.0f - intro) * 12.0f;
 
         boolean hovered = !themePicker.isVisible() && UiDraw.isInside(mouseX, mouseY, avatarX, avatarY, avatarW, avatarH);
+        boolean focused = !themePicker.isVisible() && focusIndex == 7;
         CornerRadii pill = CornerRadii.pill(avatarH);
         GlassRenderer.drawGlassPanel(gui, avatarX, avatarY, avatarW, avatarH, pill, style, 0.55f, 0.14f * intro);
         GlassRenderer.drawRoundedRect(
                 gui, avatarX, avatarY, avatarW, avatarH, pill,
-                ColorMath.withAlphaF(theme.glassBaseColor(), (hovered ? 0.68f : 0.52f) * intro),
-                hovered ? ColorMath.withAlphaF(theme.accentPrimary(), 0.78f * intro) : ColorMath.withAlphaF(0xFFFFFFFF, 0.18f * intro),
+                ColorMath.withAlphaF(theme.glassBaseColor(), ((hovered || focused) ? 0.68f : 0.52f) * intro),
+                (hovered || focused) ? ColorMath.withAlphaF(theme.accentPrimary(), 0.78f * intro) : ColorMath.withAlphaF(0xFFFFFFFF, 0.18f * intro),
                 0.95f
         );
         if (hovered) {
             GlassRenderer.drawSpotlightBorder(gui, avatarX, avatarY, avatarW, avatarH, pill, mouseX, mouseY, theme.accentPrimary(), 0.90f);
+        }
+        if (focused) {
+            ClickGuiScreen.drawFocusRing(gui, avatarX, avatarY, avatarW, avatarH, pill, theme, intro);
         }
 
         // Crisp player skin face (8x8 base + hat overlay)
@@ -506,6 +567,7 @@ public final class CpucTitleScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        focusIndex = -1;
         if (themePicker.isVisible() && themePicker.mouseClicked(event)) {
             return true;
         }
@@ -515,67 +577,98 @@ public final class CpucTitleScreen extends Screen {
 
         double mx = event.x();
         double my = event.y();
-        CpucClient client = CpucClient.getInstance();
 
         if (UiDraw.isInside(mx, my, themePillX, themePillY, themePillW, themePillH)) {
-            themePicker.toggle();
-            client.playTactileClick(1.24f);
+            activateFocusIndex(6);
             return true;
         }
         if (UiDraw.isInside(mx, my, spX, spY, spW, spH)) {
-            client.playTactileClick(1.26f);
-            if (this.minecraft != null) {
-                this.minecraft.gui.setScreen(new SelectWorldScreen(this));
-            }
+            activateFocusIndex(0);
             return true;
         }
         if (UiDraw.isInside(mx, my, mpX, mpY, mpW, mpH)) {
-            client.playTactileClick(1.24f);
-            if (this.minecraft != null) {
-                this.minecraft.gui.setScreen(new JoinMultiplayerScreen(this));
-            }
+            activateFocusIndex(1);
             return true;
         }
         if (UiDraw.isInside(mx, my, guiX, guiY, guiW, guiH)) {
-            client.playTactileClick(1.25f);
-            if (this.minecraft != null) {
-                this.minecraft.gui.setScreen(new ClickGuiScreen(this));
-            }
+            activateFocusIndex(2);
             return true;
         }
         if (UiDraw.isInside(mx, my, hudX, hudY, hudW, hudH)) {
-            client.playTactileClick(1.25f);
-            if (this.minecraft != null) {
-                this.minecraft.gui.setScreen(new HudEditorScreen(this));
-            }
+            activateFocusIndex(3);
             return true;
         }
         if (UiDraw.isInside(mx, my, optX, optY, optW, optH)) {
-            client.playTactileClick(1.20f);
-            if (this.minecraft != null) {
-                this.minecraft.gui.setScreen(new OptionsScreen(this, this.minecraft.options, false));
-            }
+            activateFocusIndex(4);
             return true;
         }
         if (UiDraw.isInside(mx, my, quitX, quitY, quitW, quitH)) {
-            client.playTactileClick(0.92f);
-            if (this.minecraft != null) {
-                this.minecraft.stop();
-            }
+            activateFocusIndex(5);
             return true;
         }
         if (UiDraw.isInside(mx, my, avatarX, avatarY, avatarW, avatarH)) {
-            client.playTactileClick(1.20f);
-            if (accountSwitcherAction != null) {
-                accountSwitcherAction.run();
-            } else {
-                this.toastMessage = "Account Switcher hook ready";
-                this.toastTimer = 2.2f;
-            }
+            activateFocusIndex(7);
             return true;
         }
 
         return super.mouseClicked(event, doubleClick);
+    }
+
+    private void activateFocusIndex(int idx) {
+        CpucClient client = CpucClient.getInstance();
+        switch (idx) {
+            case 0 -> {
+                client.playTactileClick(1.26f);
+                if (this.minecraft != null) {
+                    this.minecraft.gui.setScreen(new SelectWorldScreen(this));
+                }
+            }
+            case 1 -> {
+                client.playTactileClick(1.24f);
+                if (this.minecraft != null) {
+                    this.minecraft.gui.setScreen(new JoinMultiplayerScreen(this));
+                }
+            }
+            case 2 -> {
+                client.playTactileClick(1.25f);
+                if (this.minecraft != null) {
+                    this.minecraft.gui.setScreen(new ClickGuiScreen(this));
+                }
+            }
+            case 3 -> {
+                client.playTactileClick(1.25f);
+                if (this.minecraft != null) {
+                    this.minecraft.gui.setScreen(new HudEditorScreen(this));
+                }
+            }
+            case 4 -> {
+                client.playTactileClick(1.20f);
+                if (this.minecraft != null) {
+                    this.minecraft.gui.setScreen(new OptionsScreen(this, this.minecraft.options, false));
+                }
+            }
+            case 5 -> {
+                client.playTactileClick(0.92f);
+                if (this.minecraft != null) {
+                    this.minecraft.stop();
+                }
+            }
+            case 6 -> {
+                themePicker.toggle();
+                client.playTactileClick(1.24f);
+            }
+            case 7 -> {
+                client.playTactileClick(1.20f);
+                if (accountSwitcherAction != null) {
+                    accountSwitcherAction.run();
+                } else {
+                    this.toastMessage = "Account Switcher hook ready";
+                    this.toastTimer = 2.2f;
+                }
+            }
+            default -> {
+            }
+        }
     }
 
     @Override
@@ -605,6 +698,46 @@ public final class CpucTitleScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (themePicker.isVisible() && themePicker.keyPressed(event)) {
+            return true;
+        }
+        int key = event.key();
+
+        // Direct ClickGUI shortcut from Title Screen (RSHIFT by default)
+        int menuKey = CpucClient.getInstance().keybindManager()
+                .requireGlobalSetting(KeybindManager.BIND_CLICKGUI).getKeyCode();
+        if (menuKey != KeybindSetting.UNBOUND && key == menuKey) {
+            activateFocusIndex(2);
+            return true;
+        }
+
+        if (key == GLFW.GLFW_KEY_TAB) {
+            if (event.hasShiftDown()) {
+                focusIndex = focusIndex <= 0 ? FOCUS_COUNT - 1 : focusIndex - 1;
+            } else {
+                focusIndex = (focusIndex + 1) % FOCUS_COUNT;
+            }
+            CpucClient.getInstance().playTactileClick(1.12f);
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_DOWN || key == GLFW.GLFW_KEY_RIGHT) {
+            focusIndex = (focusIndex + 1) % FOCUS_COUNT;
+            CpucClient.getInstance().playTactileClick(1.12f);
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_LEFT) {
+            focusIndex = focusIndex <= 0 ? FOCUS_COUNT - 1 : focusIndex - 1;
+            CpucClient.getInstance().playTactileClick(1.12f);
+            return true;
+        }
+        if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_SPACE) && focusIndex >= 0) {
+            activateFocusIndex(focusIndex);
+            if (focusIndex == 6 && themePicker.isVisible()) {
+                themePicker.focusActivePreset();
+            }
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_ESCAPE && focusIndex >= 0) {
+            focusIndex = -1;
             return true;
         }
         return super.keyPressed(event);

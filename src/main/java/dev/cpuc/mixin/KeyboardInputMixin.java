@@ -49,5 +49,11 @@ public abstract class KeyboardInputMixin {
         }
 
         cpuc.keybindManager().onKeyAction(keyEvent.key(), action, screenOpen);
+        // Critical: if a global bind (e.g. RSHIFT ClickGUI or RCTRL HUD Editor) just opened a screen,
+        // cancel the raw GLFW key event so the newly opened screen doesn't immediately receive the same
+        // key press and close itself on the exact same frame!
+        if (!screenOpen && minecraft.gui != null && minecraft.gui.screen() != null) {
+            ci.cancel();
+        }
     }
 }

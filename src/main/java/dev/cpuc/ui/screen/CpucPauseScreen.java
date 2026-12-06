@@ -1,6 +1,8 @@
 package dev.cpuc.ui.screen;
 
 import dev.cpuc.CpucClient;
+import dev.cpuc.core.input.KeybindManager;
+import dev.cpuc.core.module.KeybindSetting;
 import dev.cpuc.core.theme.ColorMath;
 import dev.cpuc.core.theme.Theme;
 import dev.cpuc.engine.anim.SpringFloat;
@@ -38,6 +40,12 @@ public final class CpucPauseScreen extends Screen {
     private float optX, optY, optW, optH;
     private float discX, discY, discW, discH;
 
+    // Keyboard navigation focus (0:Back, 1:ClickGUI, 2:HUD Editor, 3:Themes, 4:Options, 5:Disconnect)
+    private static final int FOCUS_COUNT = 6;
+    private int focusIndex = -1;
+    private int lastMouseX = -1;
+    private int lastMouseY = -1;
+
     public CpucPauseScreen() {
         super(Component.literal("CPUC Pause Menu"));
     }
@@ -47,6 +55,9 @@ public final class CpucPauseScreen extends Screen {
         super.init();
         openSpring.snapTo(0.84f);
         openSpring.setTarget(1.0f);
+        focusIndex = -1;
+        lastMouseX = -1;
+        lastMouseY = -1;
     }
 
     @Override
@@ -67,6 +78,11 @@ public final class CpucPauseScreen extends Screen {
         float dt = frame.dt();
 
         float open = ColorMath.clamp(openSpring.update(dt), 0.0f, 1.0f);
+        if (lastMouseX >= 0 && (Math.abs(mouseX - lastMouseX) > 2 || Math.abs(mouseY - lastMouseY) > 2)) {
+            focusIndex = -1;
+        }
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
 
         // Delicate frosted scrim over blurred game world
         UiDraw.drawBackdropVeil(gui, this.width, this.height, theme, 0.24f * open);
@@ -112,18 +128,43 @@ public final class CpucPauseScreen extends Screen {
         boolean isLocal = this.minecraft != null && this.minecraft.isLocalServer();
         String disconnectLabel = isLocal ? "Save & Quit" : "Disconnect";
 
+        boolean f0 = allowHover && focusIndex == 0;
+        boolean f1 = allowHover && focusIndex == 1;
+        boolean f2 = allowHover && focusIndex == 2;
+        boolean f3 = allowHover && focusIndex == 3;
+        boolean f4 = allowHover && focusIndex == 4;
+        boolean f5 = allowHover && focusIndex == 5;
+
         UiDraw.drawGlassButton(gui, backX, backY, backW, backH, "Back to Game", IconId.CRYSTAL,
-                allowHover && UiDraw.isInside(mouseX, mouseY, backX, backY, backW, backH), true, false, mouseX, mouseY, theme, style);
+                f0 || (allowHover && UiDraw.isInside(mouseX, mouseY, backX, backY, backW, backH)), true, false, mouseX, mouseY, theme, style);
+        if (f0) {
+            ClickGuiScreen.drawFocusRing(gui, backX, backY, backW, backH, buttonRadii(backH, theme), theme, open);
+        }
         UiDraw.drawGlassButton(gui, guiX, guiY, guiW, guiH, "ClickGUI", IconId.HUD,
-                allowHover && UiDraw.isInside(mouseX, mouseY, guiX, guiY, guiW, guiH), false, false, mouseX, mouseY, theme, style);
+                f1 || (allowHover && UiDraw.isInside(mouseX, mouseY, guiX, guiY, guiW, guiH)), false, false, mouseX, mouseY, theme, style);
+        if (f1) {
+            ClickGuiScreen.drawFocusRing(gui, guiX, guiY, guiW, guiH, buttonRadii(guiH, theme), theme, open);
+        }
         UiDraw.drawGlassButton(gui, hudX, hudY, hudW, hudH, "HUD Editor", IconId.PIN,
-                allowHover && UiDraw.isInside(mouseX, mouseY, hudX, hudY, hudW, hudH), false, false, mouseX, mouseY, theme, style);
+                f2 || (allowHover && UiDraw.isInside(mouseX, mouseY, hudX, hudY, hudW, hudH)), false, false, mouseX, mouseY, theme, style);
+        if (f2) {
+            ClickGuiScreen.drawFocusRing(gui, hudX, hudY, hudW, hudH, buttonRadii(hudH, theme), theme, open);
+        }
         UiDraw.drawGlassButton(gui, themeX, themeY, themeW, themeH, "Themes", IconId.THEME,
-                allowHover && UiDraw.isInside(mouseX, mouseY, themeX, themeY, themeW, themeH), themePicker.isVisible(), false, mouseX, mouseY, theme, style);
+                f3 || (allowHover && UiDraw.isInside(mouseX, mouseY, themeX, themeY, themeW, themeH)), themePicker.isVisible(), false, mouseX, mouseY, theme, style);
+        if (f3) {
+            ClickGuiScreen.drawFocusRing(gui, themeX, themeY, themeW, themeH, buttonRadii(themeH, theme), theme, open);
+        }
         UiDraw.drawGlassButton(gui, optX, optY, optW, optH, "Options", IconId.GEAR,
-                allowHover && UiDraw.isInside(mouseX, mouseY, optX, optY, optW, optH), false, false, mouseX, mouseY, theme, style);
+                f4 || (allowHover && UiDraw.isInside(mouseX, mouseY, optX, optY, optW, optH)), false, false, mouseX, mouseY, theme, style);
+        if (f4) {
+            ClickGuiScreen.drawFocusRing(gui, optX, optY, optW, optH, buttonRadii(optH, theme), theme, open);
+        }
         UiDraw.drawGlassButton(gui, discX, discY, discW, discH, disconnectLabel, IconId.CLOSE,
-                allowHover && UiDraw.isInside(mouseX, mouseY, discX, discY, discW, discH), false, true, mouseX, mouseY, theme, style);
+                f5 || (allowHover && UiDraw.isInside(mouseX, mouseY, discX, discY, discW, discH)), false, true, mouseX, mouseY, theme, style);
+        if (f5) {
+            ClickGuiScreen.drawFocusRing(gui, discX, discY, discW, discH, buttonRadii(discH, theme), theme, open);
+        }
 
         // Vanilla escape hatch footer hint
         String hint = "SHIFT + ESC FOR VANILLA MENU";
@@ -199,8 +240,13 @@ public final class CpucPauseScreen extends Screen {
         return host + "  //  " + profile;
     }
 
+    private static CornerRadii buttonRadii(float h, Theme theme) {
+        return CornerRadii.uniform(Math.min(theme.cornerRadius() * 0.85f, h * 0.45f));
+    }
+
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        focusIndex = -1;
         if (themePicker.isVisible() && themePicker.mouseClicked(event)) {
             return true;
         }
@@ -210,48 +256,71 @@ public final class CpucPauseScreen extends Screen {
 
         double mx = event.x();
         double my = event.y();
-        CpucClient client = CpucClient.getInstance();
 
         if (UiDraw.isInside(mx, my, backX, backY, backW, backH)) {
-            onClose();
+            activateFocusIndex(0);
             return true;
         }
         if (UiDraw.isInside(mx, my, guiX, guiY, guiW, guiH)) {
-            client.playTactileClick(1.24f);
-            if (this.minecraft != null) {
-                this.minecraft.gui.setScreen(new ClickGuiScreen(this));
-            }
+            activateFocusIndex(1);
             return true;
         }
         if (UiDraw.isInside(mx, my, hudX, hudY, hudW, hudH)) {
-            client.playTactileClick(1.24f);
-            if (this.minecraft != null) {
-                this.minecraft.gui.setScreen(new HudEditorScreen(this));
-            }
+            activateFocusIndex(2);
             return true;
         }
         if (UiDraw.isInside(mx, my, themeX, themeY, themeW, themeH)) {
-            themePicker.toggle();
-            client.playTactileClick(1.24f);
+            activateFocusIndex(3);
             return true;
         }
         if (UiDraw.isInside(mx, my, optX, optY, optW, optH)) {
-            client.playTactileClick(1.20f);
-            if (this.minecraft != null) {
-                this.minecraft.gui.setScreen(new OptionsScreen(this, this.minecraft.options, true));
-            }
+            activateFocusIndex(4);
             return true;
         }
         if (UiDraw.isInside(mx, my, discX, discY, discW, discH)) {
-            client.playTactileClick(0.92f);
-            client.saveActiveProfileQuietly();
-            if (this.minecraft != null) {
-                this.minecraft.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE);
-            }
+            activateFocusIndex(5);
             return true;
         }
 
         return super.mouseClicked(event, doubleClick);
+    }
+
+    private void activateFocusIndex(int idx) {
+        CpucClient client = CpucClient.getInstance();
+        switch (idx) {
+            case 0 -> onClose();
+            case 1 -> {
+                client.playTactileClick(1.24f);
+                if (this.minecraft != null) {
+                    this.minecraft.gui.setScreen(new ClickGuiScreen(this));
+                }
+            }
+            case 2 -> {
+                client.playTactileClick(1.24f);
+                if (this.minecraft != null) {
+                    this.minecraft.gui.setScreen(new HudEditorScreen(this));
+                }
+            }
+            case 3 -> {
+                themePicker.toggle();
+                client.playTactileClick(1.24f);
+            }
+            case 4 -> {
+                client.playTactileClick(1.20f);
+                if (this.minecraft != null) {
+                    this.minecraft.gui.setScreen(new OptionsScreen(this, this.minecraft.options, true));
+                }
+            }
+            case 5 -> {
+                client.playTactileClick(0.92f);
+                client.saveActiveProfileQuietly();
+                if (this.minecraft != null) {
+                    this.minecraft.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE);
+                }
+            }
+            default -> {
+            }
+        }
     }
 
     @Override
@@ -283,8 +352,44 @@ public final class CpucPauseScreen extends Screen {
         if (themePicker.isVisible() && themePicker.keyPressed(event)) {
             return true;
         }
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+        int key = event.key();
+        if (key == GLFW.GLFW_KEY_ESCAPE) {
             onClose();
+            return true;
+        }
+
+        // Direct ClickGUI shortcut from Pause Screen (RSHIFT by default)
+        int menuKey = CpucClient.getInstance().keybindManager()
+                .requireGlobalSetting(KeybindManager.BIND_CLICKGUI).getKeyCode();
+        if (menuKey != KeybindSetting.UNBOUND && key == menuKey) {
+            activateFocusIndex(1);
+            return true;
+        }
+
+        if (key == GLFW.GLFW_KEY_TAB) {
+            if (event.hasShiftDown()) {
+                focusIndex = focusIndex <= 0 ? FOCUS_COUNT - 1 : focusIndex - 1;
+            } else {
+                focusIndex = (focusIndex + 1) % FOCUS_COUNT;
+            }
+            CpucClient.getInstance().playTactileClick(1.12f);
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_DOWN || key == GLFW.GLFW_KEY_RIGHT) {
+            focusIndex = (focusIndex + 1) % FOCUS_COUNT;
+            CpucClient.getInstance().playTactileClick(1.12f);
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_LEFT) {
+            focusIndex = focusIndex <= 0 ? FOCUS_COUNT - 1 : focusIndex - 1;
+            CpucClient.getInstance().playTactileClick(1.12f);
+            return true;
+        }
+        if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_SPACE) && focusIndex >= 0) {
+            activateFocusIndex(focusIndex);
+            if (focusIndex == 3 && themePicker.isVisible()) {
+                themePicker.focusActivePreset();
+            }
             return true;
         }
         return super.keyPressed(event);

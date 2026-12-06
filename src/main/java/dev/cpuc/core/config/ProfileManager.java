@@ -2,11 +2,13 @@ package dev.cpuc.core.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import dev.cpuc.core.input.KeybindManager;
+import dev.cpuc.core.input.MultiActionBinding;
 import dev.cpuc.core.module.HudModule;
 import dev.cpuc.core.module.Module;
 import dev.cpuc.core.module.ModuleManager;
@@ -371,6 +373,15 @@ public final class ProfileManager {
         }
         root.add("globalKeybinds", globals);
 
+        // Multi-action keybinds
+        JsonArray multiKeybinds = new JsonArray();
+        for (MultiActionBinding binding : keybindManager.getMultiBindings()) {
+            if (!binding.isEmpty()) {
+                multiKeybinds.add(binding.serialize());
+            }
+        }
+        root.add("multiKeybinds", multiKeybinds);
+
         // Modules
         JsonObject modulesObj = new JsonObject();
         for (Module module : moduleManager.getAll()) {
@@ -414,6 +425,19 @@ public final class ProfileManager {
             for (KeybindManager.KeybindEntry entry : keybindManager.getGlobalEntries()) {
                 if (globals.has(entry.id())) {
                     entry.setting().deserialize(globals.get(entry.id()));
+                }
+            }
+        }
+
+        // 2b. Multi-action keybinds (backward-compatible if absent)
+        if (root.has("multiKeybinds") && root.get("multiKeybinds").isJsonArray()) {
+            keybindManager.clearMultiBindings();
+            for (JsonElement elem : root.getAsJsonArray("multiKeybinds")) {
+                if (elem != null && elem.isJsonObject()) {
+                    MultiActionBinding binding = MultiActionBinding.deserialize(elem.getAsJsonObject());
+                    if (binding != null && !binding.isEmpty()) {
+                        keybindManager.addMultiBinding(binding);
+                    }
                 }
             }
         }
@@ -526,7 +550,7 @@ public final class ProfileManager {
         if (version < 1 || version > SCHEMA_VERSION) {
             throw new IllegalArgumentException("Unsupported profile schemaVersion: " + version);
         }
-        if (!root.has("theme") && !root.has("modules") && !root.has("globalKeybinds")) {
+        if (!root.has("theme") && !root.has("modules") && !root.has("globalKeybinds") && !root.has("multiKeybinds")) {
             throw new IllegalArgumentException("Profile JSON contains no recognizable CPUC sections");
         }
         if (root.has("theme") && !root.get("theme").isJsonObject()) {
@@ -537,6 +561,9 @@ public final class ProfileManager {
         }
         if (root.has("globalKeybinds") && !root.get("globalKeybinds").isJsonObject()) {
             throw new IllegalArgumentException("Profile 'globalKeybinds' section must be a JSON object");
+        }
+        if (root.has("multiKeybinds") && !root.get("multiKeybinds").isJsonArray()) {
+            throw new IllegalArgumentException("Profile 'multiKeybinds' section must be a JSON array");
         }
         return root;
     }

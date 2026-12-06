@@ -76,7 +76,7 @@ public final class TargetHudModule extends HudModule {
             KeybindSetting.UNBOUND,
             BindMode.TOGGLE,
             0.5f, 0.5f,
-            0.0f, 32.0f,
+            0.0f, -8.0f,
             0.82f,
             CARD_WIDTH, CARD_HEIGHT
         );

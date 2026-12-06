@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.ServerList;
 
 /**
  * Upgrades Minecraft 26.2's Multiplayer Screen with multi-threaded parallel ping refresh,
@@ -41,9 +42,61 @@ public final class ServerListEnhancerModule extends Module {
     public record DirectConnectEntry(String ip, String name, long lastJoinedMs) {
     }
 
+    public record FeaturedServer(String name, String ip, String tag, String description) {
+    }
+
+    public static final List<FeaturedServer> FEATURED_SERVERS = List.of(
+        new FeaturedServer(
+            "PvPHQ",
+            "play.pvphq.com",
+            "CRYSTAL // RANKED",
+            "Competitive Crystal & ranked PvP network with PvPHQ Tiers."
+        ),
+        new FeaturedServer(
+            "Hypixel",
+            "mc.hypixel.net",
+            "MINIGAMES // DUELS",
+            "Largest Minecraft minigames, BedWars, SkyWars & Duels network."
+        ),
+        new FeaturedServer(
+            "MCPvP Club",
+            "mcpvp.club",
+            "CRYSTAL // PRACTICE",
+            "High-tick competitive Crystal, Sword & Pot PvP practice."
+        ),
+        new FeaturedServer(
+            "PvP Legacy",
+            "play.pvplegacy.net",
+            "1.21+ // KIT PVP",
+            "Modern Crystal & custom-kit competitive PvP duels."
+        ),
+        new FeaturedServer(
+            "Minemen Club",
+            "minemen.club",
+            "COMPETITIVE // PRACTICE",
+            "Low-latency competitive practice duels and tournaments."
+        ),
+        new FeaturedServer(
+            "Hoplite",
+            "hoplite.gg",
+            "BATTLE ROYALE // PVP",
+            "Competitive Minecraft Battle Royale & PvP events."
+        )
+    );
+
+    public final BoolSetting customMultiplayerScreen = boolSetting(
+        "custom_multiplayer_screen", "Custom Multiplayer Screen",
+        "Use CPUC's full frosted-glass Multiplayer screen instead of vanilla.",
+        true
+    );
+    public final BoolSetting seedFeaturedServers = boolSetting(
+        "seed_featured_servers", "Pre-Populate PvP Servers",
+        "Pre-populate PvPHQ, Hypixel & top PvP servers when your server list is empty.",
+        true
+    );
     public final BoolSetting showFilterBar = boolSetting(
         "show_filter_bar", "Frosted Filter Bar",
-        "Show the frosted-glass folder, favorites, and search toolbar on the Multiplayer screen.",
+        "Legacy toggle kept for profile compatibility (superseded by Custom Multiplayer Screen).",
         true
     );
     public final BoolSetting fastParallelPing = boolSetting(
@@ -213,6 +266,38 @@ public final class ServerListEnhancerModule extends Module {
         } catch (IOException e) {
             CpucClient.LOGGER.warn("[CPUC] Failed to persist server_enhancer.json", e);
         }
+    }
+
+    public static List<FeaturedServer> getFeaturedServers() {
+        return FEATURED_SERVERS;
+    }
+
+    public static FeaturedServer findFeaturedByIp(String ip) {
+        String norm = normalizeIp(ip);
+        if (norm.isEmpty()) {
+            return null;
+        }
+        for (FeaturedServer server : FEATURED_SERVERS) {
+            if (normalizeIp(server.ip()).equals(norm)) {
+                return server;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Pre-populates CPUC's curated competitive PvP servers only when {@link #seedFeaturedServers}
+     * is enabled and the player's server list is completely empty. Never overwrites existing servers.
+     */
+    public boolean seedDefaultServersIfEmpty(ServerList list) {
+        if (list == null || !seedFeaturedServers.isEnabled() || list.size() > 0) {
+            return false;
+        }
+        for (FeaturedServer featured : FEATURED_SERVERS) {
+            list.add(new ServerData(featured.name(), featured.ip(), ServerData.Type.OTHER), false);
+        }
+        list.save();
+        return true;
     }
 
     public static String normalizeIp(String ip) {

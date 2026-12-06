@@ -62,6 +62,7 @@ public final class UiDraw {
             case ANIMATIONS -> IconId.ANIMATIONS;
             case CAMERA -> IconId.CAMERA;
             case CHAT_QOL -> IconId.CHAT;
+            case TRAINING -> IconId.CRYSTAL;
             case SYSTEM -> IconId.SYSTEM;
         };
     }

@@ -1,13 +1,18 @@
 package dev.cpuc.mixin;
 
 import dev.cpuc.CpucClient;
+import dev.cpuc.modules.system.ServerListEnhancerModule;
+import dev.cpuc.ui.screen.CpucMultiplayerScreen;
 import dev.cpuc.ui.screen.CpucPauseScreen;
+import dev.cpuc.ui.screen.CpucSingleplayerScreen;
 import dev.cpuc.ui.screen.CpucTitleScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -30,6 +35,9 @@ public abstract class TitlePauseScreenMixin {
 
     @Shadow
     private boolean clientLevelTeardownInProgress;
+
+    @Shadow
+    public abstract Screen screen();
 
     @Shadow
     public abstract void setScreen(Screen screen);
@@ -61,6 +69,33 @@ public abstract class TitlePauseScreenMixin {
         if (screen instanceof PauseScreen pauseScreen && pauseScreen.showsPauseMenu() && !cpuc$isShiftHeld()) {
             this.setScreen(new CpucPauseScreen());
             ci.cancel();
+            return;
+        }
+
+        if (screen instanceof SelectWorldScreen && !cpuc$isShiftHeld()
+                && client.profileManager().isCustomTitleScreen()) {
+            Screen current = this.screen();
+            Screen parentScreen = (current != null && !(current instanceof SelectWorldScreen)
+                    && !(current instanceof CpucSingleplayerScreen))
+                    ? current
+                    : new CpucTitleScreen();
+            this.setScreen(new CpucSingleplayerScreen(parentScreen));
+            ci.cancel();
+            return;
+        }
+
+        if (screen instanceof JoinMultiplayerScreen && !cpuc$isShiftHeld()) {
+            ServerListEnhancerModule enhancer = ServerListEnhancerModule.getInstance();
+            boolean safe = client.moduleManager() != null && client.moduleManager().isCompetitiveSafeMode();
+            if (enhancer != null && enhancer.isEffectivelyEnabled(safe) && enhancer.customMultiplayerScreen.isEnabled()) {
+                Screen current = this.screen();
+                Screen parentScreen = (current != null && !(current instanceof JoinMultiplayerScreen)
+                        && !(current instanceof CpucMultiplayerScreen))
+                        ? current
+                        : (client.profileManager().isCustomTitleScreen() ? new CpucTitleScreen() : null);
+                this.setScreen(new CpucMultiplayerScreen(parentScreen));
+                ci.cancel();
+            }
         }
     }
 

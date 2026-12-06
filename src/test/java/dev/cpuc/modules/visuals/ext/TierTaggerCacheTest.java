@@ -20,7 +20,27 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TierTaggerCacheTest {
 
-    private static final String SAMPLE_MCTIERS_JSON = """
+    private static final String SAMPLE_ELOTIERS_JSON = """
+        {
+          "flowpvp": [
+            {"gamemode":"vanilla","is_ranked":true,"pos":0,"tier":1,"tier_display":"H1","tier_label":"H1","source":"flowpvp"},
+            {"gamemode":"sword","is_ranked":true,"pos":0,"tier":2,"tier_display":"M2","tier_label":"MT2","source":"flowpvp"},
+            {"gamemode":"neth_pot","is_ranked":true,"pos":1,"tier":3,"tier_display":"L3","tier_label":"L3","source":"flowpvp"},
+            {"gamemode":"mace","is_ranked":true,"pos":0,"tier":2,"tier_display":"H2","tier_label":"H2","source":"flowpvp"},
+            {"gamemode":"pot","is_ranked":true,"pos":1,"tier":4,"tier_display":"L4","tier_label":"L4","source":"flowpvp"},
+            {"gamemode":"axe","is_ranked":false,"pos":0,"tier":0,"tier_display":"","tier_label":"","source":"flowpvp"}
+          ],
+          "mctiers": [
+            {"gamemode":"vanilla","is_ranked":true,"pos":1,"tier":2,"tier_display":"L2","tier_label":"L2","source":"mctiers"},
+            {"gamemode":"uhc","is_ranked":true,"pos":0,"tier":3,"tier_display":"H3","tier_label":"H3","source":"mctiers"}
+          ],
+          "mcpvp": [
+            {"gamemode":"smp","is_ranked":true,"pos":0,"tier":1,"tier_display":"H1","tier_label":"H1","source":"mcpvp"}
+          ]
+        }
+        """;
+
+    private static final String SAMPLE_LEGACY_MCTIERS_JSON = """
         {
           "uuid": "069a79f444e94726a5befca90e38aaf5",
           "name": "CrystalAce",
@@ -39,8 +59,122 @@ class TierTaggerCacheTest {
         """;
 
     @Test
-    void parsesStandardMcTiersProfileJsonAccurately() {
-        Map<String, TierTaggerService.TierRank> parsed = TierTaggerService.parseProfileJson(SAMPLE_MCTIERS_JSON);
+    void parsesRealEloTiersFlowPvpAndPvpHqPayloadsAccurately() {
+        TierTaggerService.PlayerTierProfile profile = TierTaggerService.parseProfilePayload(SAMPLE_ELOTIERS_JSON);
+
+        assertFalse(profile.isEmpty());
+        assertEquals(5, profile.pvphq().size(), "Unranked axe entry (is_ranked=false) must be ignored");
+
+        TierTaggerService.TierRank vanilla = profile.pvphq().get("vanilla");
+        assertNotNull(vanilla);
+        assertEquals("HT1", vanilla.code());
+        assertEquals("HT1", vanilla.displayLabel());
+        assertEquals(TierTaggerService.TierDivision.HIGH, vanilla.division());
+        assertEquals(TierTaggerService.COLOR_HT1, vanilla.colorArgb());
+        assertFalse(vanilla.retired());
+
+        TierTaggerService.TierRank sword = profile.pvphq().get("sword");
+        assertNotNull(sword);
+        assertEquals("MT2", sword.code());
+        assertEquals(TierTaggerService.TierDivision.MID, sword.division());
+        assertEquals(TierTaggerService.COLOR_MT2, sword.colorArgb());
+
+        TierTaggerService.TierRank nethPot = profile.pvphq().get("nethop");
+        assertNotNull(nethPot);
+        assertEquals("LT3", nethPot.code());
+        assertEquals(TierTaggerService.COLOR_LT3, nethPot.colorArgb());
+
+        assertEquals("HT2", profile.pvphq().get("mace").code());
+        assertEquals("LT4", profile.pvphq().get("pot").code());
+        assertNull(profile.pvphq().get("axe"));
+
+        // Verify secondary sources parsed into their own slots
+        assertEquals("LT2", profile.mctiers().get("vanilla").code());
+        assertEquals("HT3", profile.mctiers().get("uhc").code());
+        assertEquals("HT1", profile.mcpvp().get("smp").code());
+
+        // Verify explicit "pvphq" key alias works and takes precedence over "flowpvp"
+        String aliasedJson = """
+            {
+              "flowpvp": [
+                {"gamemode":"vanilla","is_ranked":true,"pos":1,"tier":3,"tier_label":"L3"}
+              ],
+              "pvphq": [
+                {"gamemode":"vanilla","is_ranked":true,"pos":0,"tier":1,"tier_label":"H1"},
+                {"gamemode":"sword","is_ranked":true,"tier":2,"tier_display":"M2","retired":true}
+              ]
+            }
+            """;
+        TierTaggerService.PlayerTierProfile aliased = TierTaggerService.parseProfilePayload(aliasedJson);
+        assertEquals("HT1", aliased.pvphq().get("vanilla").code());
+        assertEquals("MT2", aliased.pvphq().get("sword").code());
+        assertEquals("RMT2", aliased.pvphq().get("sword").displayLabel());
+        assertTrue(aliased.pvphq().get("sword").retired());
+    }
+
+    @Test
+    void supportsPvpHqOnlyAutoFallbackAndLegacyMcTiersSourceModes() {
+        // Player unranked on PvPHQ, ranked on MCTiers & MCPvP
+        String noPvpHqJson = """
+            {
+              "flowpvp": [],
+              "mctiers": [
+                {"gamemode":"vanilla","is_ranked":true,"pos":0,"tier":2,"tier_label":"H2"}
+              ],
+              "mcpvp": [
+                {"gamemode":"sword","is_ranked":true,"pos":0,"tier":1,"tier_label":"H1"}
+              ]
+            }
+            """;
+        TierTaggerService.PlayerTierProfile noPvpHq = TierTaggerService.parseProfilePayload(noPvpHqJson);
+
+        // PVPHQ strict -> empty
+        assertTrue(TierTaggerService.selectBadge(
+            noPvpHq, TierTaggerModule.TierSource.PVPHQ, TierTaggerModule.Gamemode.VANILLA, true, true
+        ).isEmpty());
+
+        // AUTO -> falls back to MCTiers HT2
+        Optional<TierTaggerService.TierBadge> autoFromMcTiers = TierTaggerService.selectBadge(
+            noPvpHq, TierTaggerModule.TierSource.AUTO, TierTaggerModule.Gamemode.VANILLA, true, true
+        );
+        assertTrue(autoFromMcTiers.isPresent());
+        assertEquals("HT2", autoFromMcTiers.get().label());
+
+        // Player unranked on both PvPHQ and MCTiers -> AUTO falls back to MCPvP
+        String onlyMcPvpJson = """
+            {
+              "flowpvp": [],
+              "mctiers": [],
+              "mcpvp": [
+                {"gamemode":"mace","is_ranked":true,"pos":1,"tier":3,"tier_label":"L3"}
+              ]
+            }
+            """;
+        TierTaggerService.PlayerTierProfile onlyMcPvp = TierTaggerService.parseProfilePayload(onlyMcPvpJson);
+        Optional<TierTaggerService.TierBadge> autoFromMcPvp = TierTaggerService.selectBadge(
+            onlyMcPvp, TierTaggerModule.TierSource.AUTO, TierTaggerModule.Gamemode.MACE, true, true
+        );
+        assertTrue(autoFromMcPvp.isPresent());
+        assertEquals("LT3", autoFromMcPvp.get().label());
+
+        // When ranked on PvPHQ, both PVPHQ and AUTO prefer PvPHQ over MCTiers
+        TierTaggerService.PlayerTierProfile full = TierTaggerService.parseProfilePayload(SAMPLE_ELOTIERS_JSON);
+        assertEquals("HT1", TierTaggerService.selectBadge(
+            full, TierTaggerModule.TierSource.PVPHQ, TierTaggerModule.Gamemode.VANILLA, true, true
+        ).orElseThrow().label());
+        assertEquals("HT1", TierTaggerService.selectBadge(
+            full, TierTaggerModule.TierSource.AUTO, TierTaggerModule.Gamemode.VANILLA, true, true
+        ).orElseThrow().label());
+        assertEquals("LT2", TierTaggerService.selectBadge(
+            full, TierTaggerModule.TierSource.MCTIERS, TierTaggerModule.Gamemode.VANILLA, true, true
+        ).orElseThrow().label());
+    }
+
+    @Test
+    void parsesLegacyMcTiersProfileJsonAccurately() {
+        Map<String, TierTaggerService.TierRank> parsed = TierTaggerService.parseProfileJson(
+            SAMPLE_LEGACY_MCTIERS_JSON, TierTaggerModule.TierSource.MCTIERS
+        );
 
         assertEquals(6, parsed.size());
 
@@ -67,58 +201,67 @@ class TierTaggerCacheTest {
     }
 
     @Test
-    void parsesAlternateStringAndNethpotAliasFormats() {
+    void parsesAlternateStringAndGamemodeAliasFormats() {
         String altJson = """
             {
               "rankings": {
                 "nethpot": "HT2",
                 "crystal": { "rank": "RLT1" },
-                "sword": { "rank": "LT3", "retired": true }
+                "sword": { "rank": "MT3", "retired": true },
+                "diamond_pot": { "tier": 4, "pos": 0 }
               }
             }
             """;
         Map<String, TierTaggerService.TierRank> parsed = TierTaggerService.parseProfileJson(altJson);
-        assertEquals(3, parsed.size());
+        assertEquals(4, parsed.size());
         assertEquals("HT2", parsed.get("nethop").code());
         assertFalse(parsed.get("nethop").retired());
 
         assertEquals("LT1", parsed.get("vanilla").code());
         assertTrue(parsed.get("vanilla").retired());
 
-        assertEquals("LT3", parsed.get("sword").code());
+        assertEquals("MT3", parsed.get("sword").code());
+        assertEquals("RMT3", parsed.get("sword").displayLabel());
         assertTrue(parsed.get("sword").retired());
+
+        assertEquals("HT4", parsed.get("pot").code());
     }
 
     @Test
-    void mapsEveryTierRankColorAndPrestigeOrderingCleanly() {
+    void mapsEveryHtMtLtTierRankColorAndPrestigeOrderingCleanly() {
         int[] tiers = {1, 2, 3, 4, 5};
+        TierTaggerService.TierDivision[] divisions = {
+            TierTaggerService.TierDivision.HIGH,
+            TierTaggerService.TierDivision.MID,
+            TierTaggerService.TierDivision.LOW
+        };
         Set<Integer> uniqueColors = new HashSet<>();
         int prevOrder = -1;
 
         for (int tier : tiers) {
-            for (boolean high : new boolean[]{true, false}) {
-                TierTaggerService.TierRank rank = new TierTaggerService.TierRank("vanilla", tier, high, false);
+            for (TierTaggerService.TierDivision division : divisions) {
+                TierTaggerService.TierRank rank = new TierTaggerService.TierRank("vanilla", tier, division, false);
                 int argb = rank.colorArgb();
                 assertEquals(0xFF, (argb >>> 24) & 0xFF, "Rank color must be fully opaque ARGB");
                 uniqueColors.add(argb);
-                assertTrue(rank.sortOrder() > prevOrder, "Sort order must strictly increase from HT1 to LT5");
+                assertTrue(rank.sortOrder() > prevOrder, "Sort order must strictly increase from HT1 through MT/LT to LT5");
                 prevOrder = rank.sortOrder();
             }
         }
-        assertEquals(10, uniqueColors.size(), "All 10 ranks HT1..LT5 should map to distinct ARGB colors");
+        assertEquals(15, uniqueColors.size(), "All 15 ranks HT1..MT5..LT5 should map to distinct ARGB colors");
     }
 
     @Test
     void selectsPreferredModeRespectsRetiredAndFallsBackToHighestTier() {
         Map<String, TierTaggerService.TierRank> rankings = TierTaggerService.parseProfileJson("""
             {
-              "rankings": {
-                "nethop": { "tier": 1, "pos": 1, "retired": true },
-                "sword":  { "tier": 2, "pos": 0, "retired": false },
-                "axe":    { "tier": 4, "pos": 0, "retired": false }
-              }
+              "flowpvp": [
+                {"gamemode":"neth_pot","is_ranked":true,"pos":1,"tier":1,"tier_label":"RL1","retired":true},
+                {"gamemode":"sword","is_ranked":true,"pos":0,"tier":2,"tier_label":"M2","retired":false},
+                {"gamemode":"axe","is_ranked":true,"pos":0,"tier":4,"tier_label":"H4","retired":false}
+              ]
             }
-            """);
+            """, TierTaggerModule.TierSource.PVPHQ);
 
         // Direct hit on NETHPOT (normalized to nethop) when retired allowed
         Optional<TierTaggerService.TierBadge> nethRetired = TierTaggerService.selectBadge(
@@ -128,12 +271,12 @@ class TierTaggerCacheTest {
         assertEquals("RLT1", nethRetired.get().label());
         assertFalse(nethRetired.get().fallback());
 
-        // When retired hidden, NETHPOT falls back to highest active tier (HT2 sword)
+        // When retired hidden, NETHPOT falls back to highest active tier (MT2 sword)
         Optional<TierTaggerService.TierBadge> nethFallback = TierTaggerService.selectBadge(
             rankings, TierTaggerModule.Gamemode.NETHPOT, false, true
         );
         assertTrue(nethFallback.isPresent());
-        assertEquals("HT2", nethFallback.get().label());
+        assertEquals("MT2", nethFallback.get().label());
         assertTrue(nethFallback.get().fallback());
 
         // Unranked in VANILLA with fallback disabled -> empty
@@ -159,15 +302,15 @@ class TierTaggerCacheTest {
         UUID p1 = UUID.randomUUID();
         UUID p2 = UUID.randomUUID();
         UUID p3 = UUID.randomUUID();
-        Map<String, TierTaggerService.TierRank> sample = TierTaggerService.parseProfileJson(SAMPLE_MCTIERS_JSON);
+        TierTaggerService.PlayerTierProfile sample = TierTaggerService.parseProfilePayload(SAMPLE_ELOTIERS_JSON);
 
-        service.putCached(p1, sample);
-        service.putCached(p2, sample);
+        service.putCachedProfile(p1, sample);
+        service.putCachedProfile(p2, sample);
         assertEquals(2, service.cacheSize());
 
         // Access p1 so p2 becomes least-recently-used
         assertTrue(service.getCachedIfFresh(p1).isPresent());
-        service.putCached(p3, sample);
+        service.putCachedProfile(p3, sample);
         assertEquals(2, service.cacheSize());
         assertTrue(service.getCachedIfFresh(p2).isEmpty(), "Least-recently-used entry p2 should be evicted");
         assertTrue(service.getCachedIfFresh(p1).isPresent());
@@ -198,7 +341,7 @@ class TierTaggerCacheTest {
                     fetchCalls.incrementAndGet();
                     started.countDown();
                     release.await(2, TimeUnit.SECONDS);
-                    return Optional.of(SAMPLE_MCTIERS_JSON);
+                    return Optional.of(SAMPLE_ELOTIERS_JSON);
                 },
                 exec
             );
@@ -215,11 +358,25 @@ class TierTaggerCacheTest {
             exec.shutdown();
             assertTrue(exec.awaitTermination(2, TimeUnit.SECONDS));
 
-            Optional<TierTaggerService.TierBadge> badge = service.resolveBadge(
-                player, TierTaggerModule.Gamemode.VANILLA, true, true
+            // PvPHQ default resolves HT1 Vanilla and MT2 Sword from cached EloTiers payload
+            Optional<TierTaggerService.TierBadge> vanillaBadge = service.resolveBadge(
+                player, TierTaggerModule.TierSource.PVPHQ, TierTaggerModule.Gamemode.VANILLA, true, true
             );
-            assertTrue(badge.isPresent());
-            assertEquals("HT1", badge.get().label());
+            assertTrue(vanillaBadge.isPresent());
+            assertEquals("HT1", vanillaBadge.get().label());
+
+            Optional<TierTaggerService.TierBadge> swordBadge = service.resolveBadge(
+                player, TierTaggerModule.TierSource.PVPHQ, TierTaggerModule.Gamemode.SWORD, true, true
+            );
+            assertTrue(swordBadge.isPresent());
+            assertEquals("MT2", swordBadge.get().label());
+
+            // Switching to MCTIERS resolves LT2 Vanilla immediately from the same cached profile
+            Optional<TierTaggerService.TierBadge> mcTiersBadge = service.resolveBadge(
+                player, TierTaggerModule.TierSource.MCTIERS, TierTaggerModule.Gamemode.VANILLA, true, true
+            );
+            assertTrue(mcTiersBadge.isPresent());
+            assertEquals("LT2", mcTiersBadge.get().label());
         } finally {
             exec.shutdownNow();
         }
@@ -235,6 +392,10 @@ class TierTaggerCacheTest {
             "not json at all",
             "[]",
             "12345",
+            "{\"flowpvp\": null, \"mctiers\": \"oops\"}",
+            "{\"flowpvp\": [null, 123, \"bad\", {\"gamemode\": \"vanilla\", \"tier\": 0, \"pos\": 0}]}",
+            "{\"flowpvp\": [{\"gamemode\": \"vanilla\", \"tier\": 6, \"tier_label\": \"H6\"}]}",
+            "{\"flowpvp\": [{\"gamemode\": \"vanilla\", \"is_ranked\": false, \"tier\": 1, \"tier_label\": \"H1\"}]}",
             "{\"rankings\": null}",
             "{\"rankings\": \"oops\"}",
             "{\"rankings\": {\"vanilla\": {\"tier\": 0, \"pos\": 0}}}",
@@ -244,24 +405,27 @@ class TierTaggerCacheTest {
         };
 
         for (String payload : badPayloads) {
-            Map<String, TierTaggerService.TierRank> parsed = assertDoesNotThrow(
-                () -> TierTaggerService.parseProfileJson(payload),
+            TierTaggerService.PlayerTierProfile parsed = assertDoesNotThrow(
+                () -> TierTaggerService.parseProfilePayload(payload),
                 "Parser must never throw for payload: " + payload
             );
-            assertTrue(parsed.isEmpty(), "Expected empty map for invalid payload: " + payload);
+            assertTrue(parsed.isEmpty(), "Expected empty profile for invalid payload: " + payload);
         }
 
-        // Partial validity: valid entries survive alongside malformed siblings
+        // Partial validity: valid entries survive alongside malformed siblings in EloTiers arrays
         String mixed = """
             {
-              "rankings": {
-                "vanilla": { "tier": 99, "pos": 0 },
-                "sword":   { "tier": 2, "pos": 0, "retired": false },
-                "broken":  null
-              }
+              "flowpvp": [
+                {"gamemode": "vanilla", "tier": 99, "pos": 0},
+                {"gamemode": "sword", "is_ranked": true, "tier": 2, "pos": 0, "tier_label": "H2"},
+                null,
+                {"gamemode": "", "tier": 1, "pos": 0}
+              ]
             }
             """;
-        Map<String, TierTaggerService.TierRank> mixedParsed = TierTaggerService.parseProfileJson(mixed);
+        Map<String, TierTaggerService.TierRank> mixedParsed = TierTaggerService.parseProfileJson(
+            mixed, TierTaggerModule.TierSource.PVPHQ
+        );
         assertEquals(1, mixedParsed.size());
         assertEquals("HT2", mixedParsed.get("sword").code());
     }
@@ -286,6 +450,10 @@ class TierTaggerCacheTest {
 
         TierTaggerModule tier = manager.require(TierTaggerModule.class);
         assertTrue(tier.isDefaultEnabled());
+        assertEquals("PvPHQ Tiers", tier.getName());
+        assertEquals(TierTaggerModule.TierSource.PVPHQ, tier.getTierSource());
+        assertEquals(TierTaggerModule.Gamemode.VANILLA, tier.getGamemode());
+        assertEquals(8, TierTaggerModule.Gamemode.values().length);
         assertEquals(Category.COMBAT, tier.getCategory());
         assertFalse(tier.isServerSensitive());
 

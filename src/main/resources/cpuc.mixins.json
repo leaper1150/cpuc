@@ -63,7 +63,11 @@
     "system.ScreenshotManagerMixin",
     "system.ScreenshotToastMouseMixin",
     "system.BlockEntityCullingMixin",
-    "system.EntityDistanceCullingMixin"
+    "system.EntityDistanceCullingMixin",
+    "training.TrainingActionMixin",
+    "training.TrainingSwingMixin",
+    "ui.LoadingOverlayMixin",
+    "ui.ProgressScreensMixin"
   ],
   "injectors": {
     "defaultRequire": 1

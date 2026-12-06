@@ -29,11 +29,20 @@ public final class AutoTextAutoGgModule extends Module {
     public static final long AUTOGG_DEBOUNCE_MS = 10_000L;
 
     public static final List<String> MATCH_END_TRIGGERS = List.of(
+        "match report",
         "victory!",
         "you won",
         "winner:",
         "game over",
-        "1st killer"
+        "1st killer",
+        "reward summary",
+        "match ended",
+        "match complete",
+        "duel ended",
+        "won the match",
+        "won the duel",
+        "won the game",
+        "elo changes"
     );
 
     private static final Pattern LEGACY_COLOR_CODES = Pattern.compile("§[0-9a-fk-orA-FK-OR]");
@@ -76,7 +85,7 @@ public final class AutoTextAutoGgModule extends Module {
         this.macro4Cmd = stringSetting("macro4_cmd", "Macro 4 Command", "Chat text or /command sent when Macro 4 key is pressed.", "", 256, "/command or message");
         this.macro4Key = register(new KeybindSetting("macro4_key", "Macro 4 Keybind", "Keybind to trigger Macro 4.", KeybindSetting.UNBOUND, BindMode.TOGGLE));
 
-        this.autoGgEnabled = boolSetting("autogg_enabled", "AutoGG", "Automatically send a GG message when a match ends.", false);
+        this.autoGgEnabled = boolSetting("autogg_enabled", "AutoGG", "Automatically send a GG message when a match ends.", true);
         this.ggMessage = stringSetting("gg_message", "GG Message", "Message sent by AutoGG at match end.", "gg", 64, "gg");
         this.delayMs = numberSetting("delay_ms", "AutoGG Delay", "Delay before sending the GG message after a match ends.", 350.0, 0.0, 3000.0, 50.0, "ms");
     }
@@ -158,7 +167,20 @@ public final class AutoTextAutoGgModule extends Module {
         if (rawMessage == null || rawMessage.isBlank()) {
             return false;
         }
-        String clean = LEGACY_COLOR_CODES.matcher(rawMessage).replaceAll("").toLowerCase(Locale.ROOT);
+        String clean = LEGACY_COLOR_CODES.matcher(rawMessage).replaceAll("").trim().toLowerCase(Locale.ROOT);
+        // Ignore normal player chat lines (e.g. "PlayerName: winner: lol" or "<Player> gg")
+        if (clean.startsWith("<") && clean.contains(">")) {
+            return false;
+        }
+        int colon = clean.indexOf(':');
+        if (colon > 0 && colon < 24) {
+            String before = clean.substring(0, colon).trim();
+            boolean isServerBanner = before.contains("winner") || before.contains("match")
+                || before.contains("elo") || before.contains("►") || before.contains("»");
+            if (!isServerBanner && !before.contains(" ")) {
+                return false;
+            }
+        }
         for (String trigger : MATCH_END_TRIGGERS) {
             if (clean.contains(trigger)) {
                 return true;

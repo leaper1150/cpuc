@@ -76,6 +76,14 @@ public final class ThemePickerOverlay {
     private float closeBtnX, closeBtnY, closeBtnS;
     private float resetBtnX, resetBtnY, resetBtnS;
 
+    // Keyboard navigation (0..presets-1 = theme presets, presets..presets+6 = 7 glass sliders)
+    private static final int SLIDER_COUNT = 7;
+    private int focusIndex = -1;
+    private int lastMouseX = -1;
+    private int lastMouseY = -1;
+    private float[] focusItemRelY = new float[24];
+    private float[] focusItemH = new float[24];
+
     public boolean isVisible() {
         return visible;
     }
@@ -94,8 +102,12 @@ public final class ThemePickerOverlay {
             this.openSpring.setTarget(visible ? 1.0f : 0.0f);
             if (!visible) {
                 this.activeDrag = DragTarget.NONE;
+                this.focusIndex = -1;
                 CpucClient.getInstance().saveActiveProfileQuietly();
             } else {
+                this.focusIndex = -1;
+                this.lastMouseX = -1;
+                this.lastMouseY = -1;
                 syncHsvFromActiveSlot();
             }
         }
@@ -103,6 +115,23 @@ public final class ThemePickerOverlay {
 
     public void toggle() {
         setVisible(!visible);
+    }
+
+    public void focusActivePreset() {
+        if (!visible) {
+            return;
+        }
+        String activeId = CpucClient.getInstance().themeManager().getTargetTheme().id();
+        List<Theme> presets = ThemePresets.all();
+        int idx = 0;
+        for (int i = 0; i < presets.size(); i++) {
+            if (presets.get(i).id().equals(activeId)) {
+                idx = i;
+                break;
+            }
+        }
+        this.focusIndex = idx;
+        ensureFocusedVisible();
     }
 
     private void syncHsvFromActiveSlot() {
@@ -151,6 +180,12 @@ public final class ThemePickerOverlay {
         }
         scrollSpring.setTarget(targetScroll);
         float scroll = scrollSpring.update(dt);
+
+        if (visible && lastMouseX >= 0 && (Math.abs(mouseX - lastMouseX) > 2 || Math.abs(mouseY - lastMouseY) > 2)) {
+            focusIndex = -1;
+        }
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
 
         panelW = Math.min(PANEL_WIDTH, screenW - 24.0f);
         panelH = Math.min(Math.max(240.0f, maxHeight), screenH - 24.0f);
@@ -217,18 +252,27 @@ public final class ThemePickerOverlay {
         Theme targetTheme = CpucClient.getInstance().themeManager().getTargetTheme();
         String activeId = targetTheme.id();
         List<Theme> presets = ThemePresets.all();
+        int presetCount = presets.size();
+        int totalFocusable = presetCount + SLIDER_COUNT;
+        if (focusItemRelY.length < totalFocusable) {
+            focusItemRelY = new float[totalFocusable];
+            focusItemH = new float[totalFocusable];
+        }
         float gap = 7.0f;
         float cardW = (innerW - gap) * 0.5f;
         float cardH = 36.0f;
 
-        for (int i = 0; i < presets.size(); i++) {
+        for (int i = 0; i < presetCount; i++) {
             Theme preset = presets.get(i);
             int col = i % 2;
             int row = i / 2;
             float cx = leftX + col * (cardW + gap);
             float cy = curY + row * (cardH + gap);
+            focusItemRelY[i] = (cy + scroll) - contentTop;
+            focusItemH[i] = cardH;
 
             boolean isActive = preset.id().equals(activeId);
+            boolean focused = visible && focusIndex == i;
             boolean hovered = visible && UiDraw.isInside(mouseX, mouseY, cx, cy, cardW, cardH)
                     && UiDraw.isInside(mouseX, mouseY, scX0, scY0, scX1 - scX0, scY1 - scY0);
 
@@ -241,6 +285,9 @@ public final class ThemePickerOverlay {
             GlassRenderer.drawRoundedRect(gui, cx, cy, cardW, cardH, cr, fill, border, isActive ? 1.25f : 0.85f);
             if (hovered) {
                 GlassRenderer.drawSpotlightBorder(gui, cx, cy, cardW, cardH, cr, mouseX, mouseY, preset.accentPrimary(), 0.85f);
+            }
+            if (focused) {
+                ClickGuiScreen.drawFocusRing(gui, cx, cy, cardW, cardH, cr, theme, progress);
             }
 
             // Multi-stop gradient preview bar (Primary -> Secondary + Tertiary diamond glint)
@@ -341,37 +388,37 @@ public final class ThemePickerOverlay {
         curY = drawThemeSlider(gui, leftX, curY, innerW, "Blur Strength",
                 normalize(targetTheme.blurStrength(), Theme.MIN_BLUR_STRENGTH, Theme.MAX_BLUR_STRENGTH),
                 String.format(Locale.ROOT, "%.0f%%", targetTheme.blurStrength() * 100.0f),
-                DragTarget.SLIDER_BLUR, mouseX, mouseY, scX0, scY0, scX1, scY1, theme, style, progress);
+                DragTarget.SLIDER_BLUR, presetCount, scroll, mouseX, mouseY, scX0, scY0, scX1, scY1, theme, style, progress);
 
         curY = drawThemeSlider(gui, leftX, curY, innerW, "Glass Opacity",
                 normalize(targetTheme.glassOpacity(), Theme.MIN_GLASS_OPACITY, Theme.MAX_GLASS_OPACITY),
                 String.format(Locale.ROOT, "%.0f%%", targetTheme.glassOpacity() * 100.0f),
-                DragTarget.SLIDER_OPACITY, mouseX, mouseY, scX0, scY0, scX1, scY1, theme, style, progress);
+                DragTarget.SLIDER_OPACITY, presetCount + 1, scroll, mouseX, mouseY, scX0, scY0, scX1, scY1, theme, style, progress);
 
         curY = drawThemeSlider(gui, leftX, curY, innerW, "Film Grain",
                 normalize(targetTheme.grainIntensity(), Theme.MIN_GRAIN_INTENSITY, Theme.MAX_GRAIN_INTENSITY),
                 String.format(Locale.ROOT, "%.1f%%", targetTheme.grainIntensity() * 100.0f),
-                DragTarget.SLIDER_GRAIN, mouseX, mouseY, scX0, scY0, scX1, scY1, theme, style, progress);
+                DragTarget.SLIDER_GRAIN, presetCount + 2, scroll, mouseX, mouseY, scX0, scY0, scX1, scY1, theme, style, progress);
 
         curY = drawThemeSlider(gui, leftX, curY, innerW, "Corner Radius",
                 normalize(targetTheme.cornerRadius(), Theme.MIN_CORNER_RADIUS, Theme.MAX_CORNER_RADIUS),
                 String.format(Locale.ROOT, "%.0fpx", targetTheme.cornerRadius()),
-                DragTarget.SLIDER_RADIUS, mouseX, mouseY, scX0, scY0, scX1, scY1, theme, style, progress);
+                DragTarget.SLIDER_RADIUS, presetCount + 3, scroll, mouseX, mouseY, scX0, scY0, scX1, scY1, theme, style, progress);
 
         curY = drawThemeSlider(gui, leftX, curY, innerW, "Border Opacity",
                 normalize(targetTheme.borderOpacity(), Theme.MIN_BORDER_OPACITY, Theme.MAX_BORDER_OPACITY),
                 String.format(Locale.ROOT, "%.0f%%", targetTheme.borderOpacity() * 100.0f),
-                DragTarget.SLIDER_BORDER, mouseX, mouseY, scX0, scY0, scX1, scY1, theme, style, progress);
+                DragTarget.SLIDER_BORDER, presetCount + 4, scroll, mouseX, mouseY, scX0, scY0, scX1, scY1, theme, style, progress);
 
         curY = drawThemeSlider(gui, leftX, curY, innerW, "Drop Shadow",
                 normalize(targetTheme.shadowOpacity(), Theme.MIN_SHADOW_OPACITY, Theme.MAX_SHADOW_OPACITY),
                 String.format(Locale.ROOT, "%.0f%%", targetTheme.shadowOpacity() * 100.0f),
-                DragTarget.SLIDER_SHADOW, mouseX, mouseY, scX0, scY0, scX1, scY1, theme, style, progress);
+                DragTarget.SLIDER_SHADOW, presetCount + 5, scroll, mouseX, mouseY, scX0, scY0, scX1, scY1, theme, style, progress);
 
         curY = drawThemeSlider(gui, leftX, curY, innerW, "Card Shader",
                 normalize(targetTheme.cardShaderIntensity(), Theme.MIN_CARD_SHADER_INTENSITY, Theme.MAX_CARD_SHADER_INTENSITY),
                 String.format(Locale.ROOT, "%.0f%%", targetTheme.cardShaderIntensity() * 100.0f),
-                DragTarget.SLIDER_SHADER, mouseX, mouseY, scX0, scY0, scX1, scY1, theme, style, progress);
+                DragTarget.SLIDER_SHADER, presetCount + 6, scroll, mouseX, mouseY, scX0, scY0, scX1, scY1, theme, style, progress);
 
         float totalContentH = (curY + scroll) - contentTop + 8.0f;
         maxScroll = Math.max(0.0f, totalContentH - contentHeight);
@@ -398,18 +445,29 @@ public final class ThemePickerOverlay {
             float norm,
             String valueText,
             DragTarget dragTarget,
+            int itemIndex,
+            float scroll,
             int mouseX, int mouseY,
             int scX0, int scY0, int scX1, int scY1,
             Theme theme, GlassStyle style, float progress
     ) {
-        CpucFonts.drawUi(gui, label, Math.round(x), Math.round(y), ColorMath.withAlphaF(theme.textSecondary(), progress));
+        if (itemIndex >= 0 && itemIndex < focusItemRelY.length) {
+            focusItemRelY[itemIndex] = (y + scroll) - contentTop - 2.0f;
+            focusItemH[itemIndex] = 28.0f;
+        }
+        boolean focused = visible && focusIndex == itemIndex;
+        if (focused) {
+            ClickGuiScreen.drawFocusRing(gui, x - 3.0f, y - 2.0f, w + 6.0f, 28.0f, CornerRadii.uniform(6.0f), theme, progress);
+        }
+        CpucFonts.drawUi(gui, label, Math.round(x), Math.round(y),
+                ColorMath.withAlphaF(focused ? theme.textPrimary() : theme.textSecondary(), progress));
         float vw = CpucFonts.width(CpucFonts.Face.MONO, valueText);
         CpucFonts.drawMono(gui, valueText, Math.round(x + w - vw), Math.round(y),
                 ColorMath.withAlphaF(theme.accentPrimary(), progress));
 
         float sliderY = y + 11.0f;
         float sliderH = 14.0f;
-        boolean hovered = activeDrag == dragTarget || (visible
+        boolean hovered = focused || activeDrag == dragTarget || (visible
                 && UiDraw.isInside(mouseX, mouseY, x, sliderY, w, sliderH)
                 && UiDraw.isInside(mouseX, mouseY, scX0, scY0, scX1 - scX0, scY1 - scY0));
         GlassRenderer.drawSlider(gui, x, sliderY, w, sliderH, norm, hovered, style);
@@ -438,6 +496,7 @@ public final class ThemePickerOverlay {
         if (!visible) {
             return false;
         }
+        focusIndex = -1;
         double mx = event.x();
         double my = event.y();
         if (event.button() != 0) {
@@ -595,12 +654,140 @@ public final class ThemePickerOverlay {
         if (!visible) {
             return false;
         }
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+        int key = event.key();
+        if (key == GLFW.GLFW_KEY_ESCAPE) {
             setVisible(false);
             CpucClient.getInstance().playTactileClick(0.95f);
             return true;
         }
+
+        List<Theme> presets = ThemePresets.all();
+        int presetCount = presets.size();
+        int total = presetCount + SLIDER_COUNT;
+        if (total <= 0) {
+            return false;
+        }
+
+        if (key == GLFW.GLFW_KEY_TAB) {
+            if (event.hasShiftDown()) {
+                focusIndex = focusIndex <= 0 ? total - 1 : focusIndex - 1;
+            } else {
+                focusIndex = (focusIndex + 1) % total;
+            }
+            ensureFocusedVisible();
+            CpucClient.getInstance().playTactileClick(1.12f);
+            return true;
+        }
+
+        if (key == GLFW.GLFW_KEY_DOWN) {
+            if (focusIndex < 0) {
+                focusIndex = 0;
+            } else if (focusIndex < presetCount) {
+                int next = focusIndex + 2;
+                focusIndex = next < presetCount ? next : presetCount;
+            } else {
+                focusIndex = (focusIndex + 1) % total;
+            }
+            ensureFocusedVisible();
+            CpucClient.getInstance().playTactileClick(1.12f);
+            return true;
+        }
+
+        if (key == GLFW.GLFW_KEY_UP) {
+            if (focusIndex < 0) {
+                focusIndex = total - 1;
+            } else if (focusIndex < presetCount) {
+                int prev = focusIndex - 2;
+                focusIndex = prev >= 0 ? prev : total - 1;
+            } else if (focusIndex == presetCount) {
+                focusIndex = Math.max(0, presetCount - 1);
+            } else {
+                focusIndex--;
+            }
+            ensureFocusedVisible();
+            CpucClient.getInstance().playTactileClick(1.12f);
+            return true;
+        }
+
+        if (key == GLFW.GLFW_KEY_LEFT || key == GLFW.GLFW_KEY_RIGHT) {
+            int dir = key == GLFW.GLFW_KEY_RIGHT ? 1 : -1;
+            if (focusIndex < 0) {
+                focusIndex = dir > 0 ? 0 : total - 1;
+                ensureFocusedVisible();
+                CpucClient.getInstance().playTactileClick(1.12f);
+                return true;
+            }
+            if (focusIndex < presetCount) {
+                focusIndex = (focusIndex + dir + total) % total;
+                ensureFocusedVisible();
+                CpucClient.getInstance().playTactileClick(1.12f);
+                return true;
+            }
+            adjustFocusedSlider(focusIndex - presetCount, dir, event.hasShiftDown());
+            return true;
+        }
+
+        if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_SPACE) && focusIndex >= 0) {
+            if (focusIndex < presetCount) {
+                CpucClient.getInstance().themeManager().applyPreset(presets.get(focusIndex));
+                syncHsvFromActiveSlot();
+                CpucClient.getInstance().playTactileClick(1.25f);
+            } else {
+                adjustFocusedSlider(focusIndex - presetCount, 1, event.hasShiftDown());
+            }
+            return true;
+        }
+
         return false;
+    }
+
+    private void adjustFocusedSlider(int sliderIdx, int dir, boolean fast) {
+        ThemeManager tm = CpucClient.getInstance().themeManager();
+        Theme t = tm.getTargetTheme();
+        float fracStep = (fast ? 0.15f : 0.05f) * dir;
+        switch (sliderIdx) {
+            case 0 -> tm.setBlurStrength(denormalize(
+                    normalize(t.blurStrength(), Theme.MIN_BLUR_STRENGTH, Theme.MAX_BLUR_STRENGTH) + fracStep,
+                    Theme.MIN_BLUR_STRENGTH, Theme.MAX_BLUR_STRENGTH));
+            case 1 -> tm.setGlassOpacity(denormalize(
+                    normalize(t.glassOpacity(), Theme.MIN_GLASS_OPACITY, Theme.MAX_GLASS_OPACITY) + fracStep,
+                    Theme.MIN_GLASS_OPACITY, Theme.MAX_GLASS_OPACITY));
+            case 2 -> tm.setGrainIntensity(denormalize(
+                    normalize(t.grainIntensity(), Theme.MIN_GRAIN_INTENSITY, Theme.MAX_GRAIN_INTENSITY) + fracStep,
+                    Theme.MIN_GRAIN_INTENSITY, Theme.MAX_GRAIN_INTENSITY));
+            case 3 -> tm.setCornerRadius(ColorMath.clamp(
+                    t.cornerRadius() + (fast ? 3.0f : 1.0f) * dir,
+                    Theme.MIN_CORNER_RADIUS, Theme.MAX_CORNER_RADIUS));
+            case 4 -> tm.setBorderOpacity(denormalize(
+                    normalize(t.borderOpacity(), Theme.MIN_BORDER_OPACITY, Theme.MAX_BORDER_OPACITY) + fracStep,
+                    Theme.MIN_BORDER_OPACITY, Theme.MAX_BORDER_OPACITY));
+            case 5 -> tm.setShadowOpacity(denormalize(
+                    normalize(t.shadowOpacity(), Theme.MIN_SHADOW_OPACITY, Theme.MAX_SHADOW_OPACITY) + fracStep,
+                    Theme.MIN_SHADOW_OPACITY, Theme.MAX_SHADOW_OPACITY));
+            case 6 -> tm.setCardShaderIntensity(denormalize(
+                    normalize(t.cardShaderIntensity(), Theme.MIN_CARD_SHADER_INTENSITY, Theme.MAX_CARD_SHADER_INTENSITY) + fracStep,
+                    Theme.MIN_CARD_SHADER_INTENSITY, Theme.MAX_CARD_SHADER_INTENSITY));
+            default -> {
+            }
+        }
+        CpucClient.getInstance().playTactileClick(dir > 0 ? 1.24f : 1.04f);
+    }
+
+    private void ensureFocusedVisible() {
+        if (focusIndex < 0 || focusIndex >= focusItemRelY.length || contentHeight <= 1.0f) {
+            return;
+        }
+        float top = focusItemRelY[focusIndex];
+        float h = focusItemH[focusIndex];
+        if (h <= 0.0f) {
+            return;
+        }
+        float margin = 8.0f;
+        if (top - margin < targetScroll) {
+            targetScroll = ColorMath.clamp(top - margin, 0.0f, maxScroll);
+        } else if (top + h + margin > targetScroll + contentHeight) {
+            targetScroll = ColorMath.clamp(top + h + margin - contentHeight, 0.0f, maxScroll);
+        }
     }
 
     private void applyDrag(double mx, double my) {
@@ -707,7 +894,9 @@ public final class ThemePickerOverlay {
         @Override
         public boolean keyPressed(KeyEvent event) {
             if (overlay.keyPressed(event)) {
-                onClose();
+                if (!overlay.isVisible()) {
+                    onClose();
+                }
                 return true;
             }
             return super.keyPressed(event);

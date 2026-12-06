@@ -19,6 +19,8 @@ import dev.cpuc.engine.render.GlassRenderer;
 import dev.cpuc.engine.render.GlassStyle;
 import dev.cpuc.engine.render.IconId;
 import dev.cpuc.engine.text.CpucFonts;
+import dev.cpuc.modules.animations.CustomCrosshairModule;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -40,6 +42,9 @@ public final class ModuleSettingsDrawer {
     private static final float DRAWER_WIDTH = 264.0f;
     private static final float HEADER_H = 54.0f;
     private static final float PAD = 12.0f;
+    private static final float CROSSHAIR_PREVIEW_H = 64.0f;
+    private static final float CROSSHAIR_PREVIEW_BTN_SIZE = 18.0f;
+    private static final float CROSSHAIR_PREVIEW_GAP = 8.0f;
 
     private Module activeModule;
     private boolean open = false;
@@ -85,6 +90,13 @@ public final class ModuleSettingsDrawer {
     private ColorSetting draggedColor;
     private float dragX, dragY, dragW, dragH;
 
+    // Keyboard navigation focus (0 = Module Keybind, 1..N = visible settings, N+1 = Reset button)
+    private int focusIndex = -1;
+    private int lastMouseX = -1;
+    private int lastMouseY = -1;
+    private final List<Float> focusRowTops = new ArrayList<>();
+    private final List<Float> focusRowHeights = new ArrayList<>();
+
     public void openFor(Module module) {
         if (module == null) {
             close();
@@ -94,6 +106,9 @@ public final class ModuleSettingsDrawer {
         this.activeModule = module;
         this.open = true;
         this.slideSpring.setTarget(1.0f);
+        this.focusIndex = -1;
+        this.lastMouseX = -1;
+        this.lastMouseY = -1;
         if (switched) {
             this.targetScroll = 0.0f;
             this.scrollSpring.snapTo(0.0f);
@@ -105,6 +120,13 @@ public final class ModuleSettingsDrawer {
         }
     }
 
+    public void focusFirst() {
+        if (this.open && this.activeModule != null) {
+            this.focusIndex = 0;
+            this.targetScroll = 0.0f;
+        }
+    }
+
     public void close() {
         if (this.open) {
             this.open = false;
@@ -112,6 +134,7 @@ public final class ModuleSettingsDrawer {
             this.focusedStringSetting = null;
             this.listeningKeybind = null;
             this.dragKind = DragKind.NONE;
+            this.focusIndex = -1;
             CpucClient.getInstance().saveActiveProfileQuietly();
         }
     }
@@ -150,6 +173,18 @@ public final class ModuleSettingsDrawer {
         }
         scrollSpring.setTarget(targetScroll);
         float scroll = scrollSpring.update(dt);
+
+        if (open && lastMouseX >= 0 && (Math.abs(mouseX - lastMouseX) > 2 || Math.abs(mouseY - lastMouseY) > 2)) {
+            focusIndex = -1;
+        }
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
+
+        List<Setting<?>> visibleSettings = getVisibleSettings();
+        int resetFocusIdx = 1 + visibleSettings.size();
+        if (focusIndex > resetFocusIdx) {
+            focusIndex = resetFocusIdx;
+        }
 
         drawerW = Math.min(DRAWER_WIDTH, shellW * 0.52f);
         drawerH = shellH;
@@ -200,8 +235,12 @@ public final class ModuleSettingsDrawer {
         resetBtnY = closeBtnY;
 
         boolean hoverReset = open && UiDraw.isInside(mouseX, mouseY, resetBtnX, resetBtnY, resetBtnS, resetBtnS);
+        boolean focusReset = open && focusIndex == resetFocusIdx;
         boolean hoverClose = open && UiDraw.isInside(mouseX, mouseY, closeBtnX, closeBtnY, closeBtnS, closeBtnS);
-        drawSmallIconBtn(gui, resetBtnX, resetBtnY, resetBtnS, IconId.RESET, hoverReset, false, theme, progress);
+        drawSmallIconBtn(gui, resetBtnX, resetBtnY, resetBtnS, IconId.RESET, hoverReset || focusReset, false, theme, progress);
+        if (focusReset) {
+            drawFocusRing(gui, resetBtnX, resetBtnY, resetBtnS, resetBtnS, CornerRadii.uniform(5.0f), theme, progress);
+        }
         drawSmallIconBtn(gui, closeBtnX, closeBtnY, closeBtnS, IconId.CLOSE, hoverClose, true, theme, progress);
 
         String title = UiDraw.truncate(CpucFonts.Face.DISPLAY_BOLD, activeModule.getName(), drawerW - PAD * 2.0f - 54.0f);
@@ -265,19 +304,26 @@ public final class ModuleSettingsDrawer {
             curY += warnH + 8.0f;
         }
 
-        // Built-in Module Keybind row
+        // Live split-tone Crosshair Preview card
+        if (activeModule instanceof CustomCrosshairModule crosshair) {
+            curY = drawCrosshairPreviewCard(gui, leftX, curY, innerW, crosshair, mouseX, mouseY, theme, progress);
+        }
+
+        // Built-in Module Keybind row (focus index 0)
+        focusRowTops.clear();
+        focusRowHeights.clear();
+        float kbStartY = curY;
         curY = drawKeybindRow(gui, leftX, curY, innerW, "Module Keybind", activeModule.getKeybind(),
                 mouseX, mouseY, elapsed, theme, progress);
+        float kbBlockH = Math.max(24.0f, curY - kbStartY - 4.0f);
+        focusRowTops.add((kbStartY + scroll) - contentTop);
+        focusRowHeights.add(kbBlockH);
+        if (open && focusIndex == 0) {
+            drawFocusRing(gui, leftX - 3.0f, kbStartY - 1.5f, innerW + 6.0f, kbBlockH + 2.0f, CornerRadii.uniform(6.0f), theme, progress);
+        }
 
         // Divider before module settings
-        List<Setting<?>> settings = activeModule.getSettings();
-        boolean anyVisible = false;
-        for (Setting<?> s : settings) {
-            if (s.isVisible()) {
-                anyVisible = true;
-                break;
-            }
-        }
+        boolean anyVisible = !visibleSettings.isEmpty();
 
         if (anyVisible) {
             GlassRenderer.drawRoundedRect(
@@ -288,10 +334,10 @@ public final class ModuleSettingsDrawer {
             CpucFonts.drawKicker(gui, "PARAMETERS", leftX, curY, ColorMath.withAlphaF(theme.textMuted(), progress), 0.68f);
             curY += 13.0f;
 
-            for (Setting<?> setting : settings) {
-                if (!setting.isVisible()) {
-                    continue;
-                }
+            for (int si = 0; si < visibleSettings.size(); si++) {
+                Setting<?> setting = visibleSettings.get(si);
+                int rowFocusIdx = 1 + si;
+                float rowStartY = curY;
                 if (setting instanceof BoolSetting boolSetting) {
                     curY = drawBoolRow(gui, leftX, curY, innerW, boolSetting, dt, theme, style, progress);
                 } else if (setting instanceof NumberSetting numSetting) {
@@ -305,6 +351,12 @@ public final class ModuleSettingsDrawer {
                 } else if (setting instanceof KeybindSetting kbSetting) {
                     curY = drawKeybindRow(gui, leftX, curY, innerW, kbSetting.getName(), kbSetting,
                             mouseX, mouseY, elapsed, theme, progress);
+                }
+                float rowBlockH = Math.max(22.0f, curY - rowStartY - 4.0f);
+                focusRowTops.add((rowStartY + scroll) - contentTop);
+                focusRowHeights.add(rowBlockH);
+                if (open && focusIndex == rowFocusIdx) {
+                    drawFocusRing(gui, leftX - 3.0f, rowStartY - 1.5f, innerW + 6.0f, rowBlockH + 2.0f, CornerRadii.uniform(6.0f), theme, progress);
                 }
             }
         } else {
@@ -330,6 +382,130 @@ public final class ModuleSettingsDrawer {
                     ColorMath.withAlphaF(theme.accentPrimary(), 0.55f * progress)
             );
         }
+    }
+
+    private float drawCrosshairPreviewCard(
+            GuiGraphicsExtractor gui,
+            float x, float y, float w,
+            CustomCrosshairModule crosshair,
+            int mouseX, int mouseY,
+            Theme theme, float progress
+    ) {
+        float cardH = CROSSHAIR_PREVIEW_H;
+        float halfW = w * 0.5f;
+        float radius = 7.0f;
+
+        // Left half: bright sky-to-sunlit-stone daylight backdrop
+        GlassRenderer.drawRoundedGradient(
+                gui, x, y, halfW, cardH, CornerRadii.leftOnly(radius),
+                ColorMath.withAlphaF(0xFF7EBDF0, progress),
+                ColorMath.withAlphaF(0xFFE2E8F0, progress),
+                true
+        );
+
+        // Right half: deep midnight obsidian night backdrop
+        GlassRenderer.drawRoundedGradient(
+                gui, x + halfW, y, w - halfW, cardH, CornerRadii.rightOnly(radius),
+                ColorMath.withAlphaF(0xFF080B14, progress),
+                ColorMath.withAlphaF(0xFF17132A, progress),
+                true
+        );
+
+        // Crisp 1px split-tone divider seam down center
+        int splitX = Math.round(x + halfW);
+        gui.fill(
+                splitX, Math.round(y + 1.0f),
+                splitX + 1, Math.round(y + cardH - 1.0f),
+                ColorMath.withAlphaF(0xFFFFFFFF, 0.16f * progress)
+        );
+
+        // Subtle DAY / NIGHT contrast corner labels
+        CpucFonts.drawKicker(
+                gui, "DAY", x + 6.0f, y + 4.5f,
+                ColorMath.withAlphaF(0xFF0F172A, 0.58f * progress), 0.62f
+        );
+        float nightW = CpucFonts.kickerWidth("NIGHT", 0.62f);
+        CpucFonts.drawKicker(
+                gui, "NIGHT", x + w - 6.0f - nightW, y + 4.5f,
+                ColorMath.withAlphaF(0xFFE2E8F0, 0.56f * progress), 0.62f
+        );
+
+        // Live 1:1 pixel-sharp crosshair centered across the light/dark boundary
+        int previewCx = Math.round(x + halfW);
+        int previewCy = Math.round(y + 25.0f);
+        int clipX0 = Math.round(x + 1.0f);
+        int clipY0 = Math.round(y + 1.0f);
+        int clipX1 = Math.round(x + w - 1.0f);
+        int clipY1 = Math.round(y + cardH - 1.0f);
+        if (clipX1 > clipX0 && clipY1 > clipY0) {
+            gui.enableScissor(clipX0, clipY0, clipX1, clipY1);
+            crosshair.renderPreview(gui, previewCx, previewCy);
+            gui.disableScissor();
+        }
+
+        // Quick-cycle < / > style buttons flanking the live crosshair
+        float btnS = CROSSHAIR_PREVIEW_BTN_SIZE;
+        float btnY = y + 16.0f;
+        float prevX = x + 6.0f;
+        float nextX = x + w - 6.0f - btnS;
+        boolean hoverPrev = open && UiDraw.isInside(mouseX, mouseY, prevX, btnY, btnS, btnS);
+        boolean hoverNext = open && UiDraw.isInside(mouseX, mouseY, nextX, btnY, btnS, btnS);
+        drawPreviewCycleBtn(gui, prevX, btnY, btnS, "<", hoverPrev, mouseX, mouseY, theme, progress);
+        drawPreviewCycleBtn(gui, nextX, btnY, btnS, ">", hoverNext, mouseX, mouseY, theme, progress);
+
+        // Bottom frosted style label pill (e.g. "Crystal Diamond  2/12")
+        String styleText = crosshair.mode().getDisplayName()
+                + "  " + (crosshair.mode().getIndex() + 1) + "/" + crosshair.mode().getModes().size();
+        float badgeH = 13.0f;
+        float badgeW = Math.min(w - 16.0f, Math.max(82.0f, CpucFonts.width(CpucFonts.Face.MONO, styleText) * 0.80f + 14.0f));
+        float badgeX = x + (w - badgeW) * 0.5f;
+        float badgeY = y + cardH - badgeH - 3.5f;
+        GlassRenderer.drawRoundedRect(
+                gui, badgeX, badgeY, badgeW, badgeH, CornerRadii.pill(badgeH),
+                ColorMath.withAlphaF(0xFF060912, 0.78f * progress),
+                ColorMath.withAlphaF(theme.accentPrimary(), 0.40f * progress),
+                0.85f
+        );
+        String clippedStyle = UiDraw.truncate(CpucFonts.Face.MONO, styleText, badgeW - 8.0f);
+        CpucFonts.drawCentered(
+                gui, CpucFonts.Face.MONO, clippedStyle,
+                badgeX + badgeW * 0.5f, badgeY + 3.0f, 0.80f,
+                ColorMath.withAlphaF(theme.textPrimary(), progress), false
+        );
+
+        // Outer glass rim around the split-tone preview card
+        GlassRenderer.drawRoundedRect(
+                gui, x, y, w, cardH, CornerRadii.uniform(radius),
+                0,
+                ColorMath.withAlphaF(theme.accentPrimary(), 0.38f * progress),
+                1.0f
+        );
+
+        return y + cardH + CROSSHAIR_PREVIEW_GAP;
+    }
+
+    private static void drawPreviewCycleBtn(
+            GuiGraphicsExtractor gui,
+            float x, float y, float size,
+            String glyph, boolean hovered,
+            int mouseX, int mouseY,
+            Theme theme, float progress
+    ) {
+        CornerRadii r = CornerRadii.uniform(5.0f);
+        GlassRenderer.drawRoundedRect(
+                gui, x, y, size, size, r,
+                ColorMath.withAlphaF(0xFF080D18, (hovered ? 0.90f : 0.66f) * progress),
+                ColorMath.withAlphaF(hovered ? theme.accentPrimary() : 0xFFFFFFFF, (hovered ? 0.88f : 0.24f) * progress),
+                0.95f
+        );
+        if (hovered) {
+            GlassRenderer.drawSpotlightBorder(gui, x, y, size, size, r, mouseX, mouseY, theme.accentPrimary(), 0.85f);
+        }
+        CpucFonts.drawCentered(
+                gui, CpucFonts.Face.MONO, glyph,
+                x + size * 0.5f, y + 5.0f, 0.92f,
+                ColorMath.withAlphaF(hovered ? theme.accentPrimary() : 0xFFF8FAFC, progress), false
+        );
     }
 
     private float drawBoolRow(
@@ -579,6 +755,7 @@ public final class ModuleSettingsDrawer {
         if (!open || activeModule == null) {
             return false;
         }
+        focusIndex = -1;
         double mx = event.x();
         double my = event.y();
 
@@ -635,6 +812,37 @@ public final class ModuleSettingsDrawer {
 
         if (activeModule.isServerSensitive()) {
             curY += 38.0f;
+        }
+
+        // Live split-tone Crosshair Preview card hit-testing (< / > quick-cycle buttons + card click)
+        if (activeModule instanceof CustomCrosshairModule crosshair) {
+            float cardH = CROSSHAIR_PREVIEW_H;
+            float btnS = CROSSHAIR_PREVIEW_BTN_SIZE;
+            float btnY = curY + 16.0f;
+            float prevX = leftX + 6.0f;
+            float nextX = leftX + innerW - 6.0f - btnS;
+            if (event.button() == 0 && UiDraw.isInside(mx, my, prevX - 2.0f, btnY - 2.0f, btnS + 4.0f, btnS + 4.0f)) {
+                crosshair.mode().previous();
+                CpucClient.getInstance().playTactileClick(1.08f);
+                return true;
+            }
+            if (event.button() == 0 && UiDraw.isInside(mx, my, nextX - 2.0f, btnY - 2.0f, btnS + 4.0f, btnS + 4.0f)) {
+                crosshair.mode().next();
+                CpucClient.getInstance().playTactileClick(1.22f);
+                return true;
+            }
+            if (UiDraw.isInside(mx, my, leftX, curY, innerW, cardH)) {
+                if (event.button() == 1) {
+                    crosshair.mode().previous();
+                    CpucClient.getInstance().playTactileClick(1.08f);
+                    return true;
+                } else if (event.button() == 0) {
+                    crosshair.mode().next();
+                    CpucClient.getInstance().playTactileClick(1.22f);
+                    return true;
+                }
+            }
+            curY += cardH + CROSSHAIR_PREVIEW_GAP;
         }
 
         // Module keybind hit-test
@@ -854,26 +1062,32 @@ public final class ModuleSettingsDrawer {
         if (focusedStringSetting != null) {
             if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
                 focusedStringSetting = null;
+                CpucClient.getInstance().playTactileClick(1.05f);
                 return true;
             }
-            if (key == GLFW.GLFW_KEY_BACKSPACE) {
-                String cur = focusedStringSetting.get();
-                if (cur != null && !cur.isEmpty()) {
-                    focusedStringSetting.set(cur.substring(0, cur.length() - 1));
-                }
-                return true;
-            }
-            if (event.isPaste()) {
-                Minecraft mc = Minecraft.getInstance();
-                if (mc != null && mc.keyboardHandler != null) {
-                    String clip = mc.keyboardHandler.getClipboard();
-                    if (clip != null && !clip.isEmpty()) {
-                        focusedStringSetting.set((focusedStringSetting.get() == null ? "" : focusedStringSetting.get()) + clip);
+            if (key == GLFW.GLFW_KEY_TAB) {
+                focusedStringSetting = null;
+                // Fall through to Tab navigation below
+            } else {
+                if (key == GLFW.GLFW_KEY_BACKSPACE) {
+                    String cur = focusedStringSetting.get();
+                    if (cur != null && !cur.isEmpty()) {
+                        focusedStringSetting.set(cur.substring(0, cur.length() - 1));
                     }
+                    return true;
+                }
+                if (event.isPaste()) {
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc != null && mc.keyboardHandler != null) {
+                        String clip = mc.keyboardHandler.getClipboard();
+                        if (clip != null && !clip.isEmpty()) {
+                            focusedStringSetting.set((focusedStringSetting.get() == null ? "" : focusedStringSetting.get()) + clip);
+                        }
+                    }
+                    return true;
                 }
                 return true;
             }
-            return true;
         }
 
         if (key == GLFW.GLFW_KEY_ESCAPE) {
@@ -881,7 +1095,200 @@ public final class ModuleSettingsDrawer {
             CpucClient.getInstance().playTactileClick(0.95f);
             return true;
         }
+
+        if (activeModule == null) {
+            return false;
+        }
+
+        List<Setting<?>> visibleSettings = getVisibleSettings();
+        int totalFocusable = 1 + visibleSettings.size() + 1; // 0: keybind, 1..N: settings, N+1: Reset
+
+        if (key == GLFW.GLFW_KEY_TAB) {
+            if (event.hasShiftDown()) {
+                focusIndex = focusIndex <= 0 ? totalFocusable - 1 : focusIndex - 1;
+            } else {
+                focusIndex = (focusIndex + 1) % totalFocusable;
+            }
+            ensureFocusedVisible();
+            CpucClient.getInstance().playTactileClick(1.12f);
+            return true;
+        }
+
+        if (key == GLFW.GLFW_KEY_DOWN) {
+            focusIndex = (focusIndex + 1) % totalFocusable;
+            ensureFocusedVisible();
+            CpucClient.getInstance().playTactileClick(1.12f);
+            return true;
+        }
+
+        if (key == GLFW.GLFW_KEY_UP) {
+            focusIndex = focusIndex <= 0 ? totalFocusable - 1 : focusIndex - 1;
+            ensureFocusedVisible();
+            CpucClient.getInstance().playTactileClick(1.12f);
+            return true;
+        }
+
+        if (focusIndex >= 0 && focusIndex < totalFocusable) {
+            int resetFocusIdx = 1 + visibleSettings.size();
+            boolean isEnter = key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER;
+            boolean isSpace = key == GLFW.GLFW_KEY_SPACE;
+            boolean isLeft = key == GLFW.GLFW_KEY_LEFT;
+            boolean isRight = key == GLFW.GLFW_KEY_RIGHT;
+
+            if (focusIndex == 0) {
+                return handleKeybindFocusKey(activeModule.getKeybind(), key, isEnter, isSpace, isLeft, isRight);
+            }
+            if (focusIndex == resetFocusIdx) {
+                if (isEnter || isSpace) {
+                    activeModule.resetToDefaults();
+                    CpucClient.getInstance().markHudLayoutDirty();
+                    CpucClient.getInstance().playTactileClick(1.10f);
+                    return true;
+                }
+                return false;
+            }
+
+            Setting<?> setting = visibleSettings.get(focusIndex - 1);
+            if (setting instanceof BoolSetting boolSetting) {
+                if (isEnter || isSpace || isLeft || isRight) {
+                    boolSetting.toggle();
+                    CpucClient.getInstance().markHudLayoutDirty();
+                    CpucClient.getInstance().playTactileClick(boolSetting.isEnabled() ? 1.25f : 0.98f);
+                    return true;
+                }
+            } else if (setting instanceof NumberSetting numSetting) {
+                if (isLeft || isRight) {
+                    double baseStep = numSetting.getStep() > 0.0
+                            ? numSetting.getStep()
+                            : (numSetting.getMax() - numSetting.getMin()) / 20.0;
+                    double delta = baseStep * (event.hasShiftDown() ? 5.0 : 1.0) * (isRight ? 1.0 : -1.0);
+                    numSetting.set(numSetting.getDouble() + delta);
+                    CpucClient.getInstance().playTactileClick(isRight ? 1.24f : 1.04f);
+                    return true;
+                }
+            } else if (setting instanceof ModeSetting<?> modeSetting) {
+                if (isEnter || isSpace || isRight) {
+                    modeSetting.next();
+                    CpucClient.getInstance().playTactileClick(1.20f);
+                    return true;
+                }
+                if (isLeft) {
+                    modeSetting.previous();
+                    CpucClient.getInstance().playTactileClick(1.08f);
+                    return true;
+                }
+            } else if (setting instanceof ColorSetting colorSetting) {
+                if (isSpace) {
+                    colorSetting.setSyncWithThemeAccent(!colorSetting.isSyncWithThemeAccent());
+                    CpucClient.getInstance().playTactileClick(1.20f);
+                    return true;
+                }
+                if (isEnter) {
+                    boolean expanded = colorSetting.getId().equals(expandedColorId);
+                    expandedColorId = expanded ? null : colorSetting.getId();
+                    lastColorSampled = 0;
+                    syncColorPickerFrom(colorSetting);
+                    CpucClient.getInstance().playTactileClick(1.18f);
+                    return true;
+                }
+                if (isLeft || isRight) {
+                    lastColorSampled = 0;
+                    syncColorPickerFrom(colorSetting);
+                    float hueStep = (event.hasShiftDown() ? 30.0f : 10.0f) * (isRight ? 1.0f : -1.0f);
+                    colorHue = ((colorHue + hueStep) % 360.0f + 360.0f) % 360.0f;
+                    applyColorFromHsv(colorSetting);
+                    CpucClient.getInstance().playTactileClick(isRight ? 1.24f : 1.04f);
+                    return true;
+                }
+            } else if (setting instanceof StringSetting strSetting) {
+                if (isEnter || isSpace) {
+                    focusedStringSetting = strSetting;
+                    CpucClient.getInstance().playTactileClick(1.15f);
+                    return true;
+                }
+            } else if (setting instanceof KeybindSetting kbSetting) {
+                return handleKeybindFocusKey(kbSetting, key, isEnter, isSpace, isLeft, isRight);
+            }
+        }
         return false;
+    }
+
+    private boolean handleKeybindFocusKey(
+            KeybindSetting setting,
+            int key, boolean isEnter, boolean isSpace, boolean isLeft, boolean isRight
+    ) {
+        if (isEnter || isSpace) {
+            listeningKeybind = setting;
+            CpucClient.getInstance().playTactileClick(1.22f);
+            return true;
+        }
+        if (isLeft || isRight) {
+            setting.setBindMode(setting.getBindMode() == BindMode.HOLD ? BindMode.TOGGLE : BindMode.HOLD);
+            CpucClient.getInstance().playTactileClick(1.18f);
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_BACKSPACE || key == GLFW.GLFW_KEY_DELETE) {
+            setting.unbind();
+            CpucClient.getInstance().playTactileClick(0.95f);
+            return true;
+        }
+        return false;
+    }
+
+    private List<Setting<?>> getVisibleSettings() {
+        if (activeModule == null) {
+            return List.of();
+        }
+        List<Setting<?>> visible = new ArrayList<>();
+        for (Setting<?> s : activeModule.getSettings()) {
+            if (s.isVisible()) {
+                visible.add(s);
+            }
+        }
+        return visible;
+    }
+
+    private void ensureFocusedVisible() {
+        if (focusIndex < 0 || focusIndex >= focusRowTops.size() || contentH <= 1.0f) {
+            return;
+        }
+        float top = focusRowTops.get(focusIndex);
+        float h = focusRowHeights.get(focusIndex);
+        float margin = 8.0f;
+        if (top - margin < targetScroll) {
+            targetScroll = ColorMath.clamp(top - margin, 0.0f, maxScroll);
+        } else if (top + h + margin > targetScroll + contentH) {
+            targetScroll = ColorMath.clamp(top + h + margin - contentH, 0.0f, maxScroll);
+        }
+    }
+
+    private static void drawFocusRing(
+            GuiGraphicsExtractor gui,
+            float x, float y, float w, float h,
+            CornerRadii radii,
+            Theme theme,
+            float alpha
+    ) {
+        float a = ColorMath.clamp(alpha, 0.0f, 1.0f);
+        if (a <= 0.02f) {
+            return;
+        }
+        CornerRadii outer = new CornerRadii(
+                radii.topLeft() + 1.5f,
+                radii.topRight() + 1.5f,
+                radii.bottomRight() + 1.5f,
+                radii.bottomLeft() + 1.5f
+        );
+        GlassRenderer.drawRoundedRect(
+                gui, x - 1.5f, y - 1.5f, w + 3.0f, h + 3.0f, outer,
+                0, ColorMath.withAlphaF(theme.accentPrimary(), 0.28f * a), 2.2f
+        );
+        GlassRenderer.drawRoundedRect(
+                gui, x, y, w, h, radii,
+                ColorMath.withAlphaF(theme.accentPrimary(), 0.11f * a),
+                ColorMath.withAlphaF(theme.accentPrimary(), 0.96f * a),
+                1.4f
+        );
     }
 
     public boolean charTyped(CharacterEvent event) {

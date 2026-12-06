@@ -10,6 +10,8 @@ import dev.cpuc.engine.render.BlurManager;
 import dev.cpuc.modules.system.account.AccountSwitcherScreen;
 import dev.cpuc.modules.system.account.AccountSwitcherService;
 import dev.cpuc.ui.screen.ClickGuiScreen;
+import dev.cpuc.ui.screen.CpucMultiplayerScreen;
+import dev.cpuc.ui.screen.CpucSingleplayerScreen;
 import dev.cpuc.ui.screen.CpucTitleScreen;
 import dev.cpuc.ui.screen.HudEditorScreen;
 import java.io.File;
@@ -41,6 +43,12 @@ public final class CpucSelfTestHarness {
         CAPTURE_HUD_EDITOR,
         OPEN_ACCOUNT_SWITCHER,
         CAPTURE_ACCOUNT_SWITCHER,
+        OPEN_SERVER_LIST,
+        CAPTURE_SERVER_LIST,
+        OPEN_SINGLEPLAYER,
+        CAPTURE_SINGLEPLAYER,
+        OPEN_KEYBINDS_KEYBOARD,
+        CAPTURE_KEYBINDS_KEYBOARD,
         FINISH,
         DONE
     }
@@ -144,7 +152,39 @@ public final class CpucSelfTestHarness {
                     }
                 }
                 case CAPTURE_ACCOUNT_SWITCHER -> {
-                    grabScreenshot(mc, "05_account_switcher.png", Stage.FINISH);
+                    grabScreenshot(mc, "05_account_switcher.png", Stage.OPEN_SERVER_LIST);
+                }
+                case OPEN_SERVER_LIST -> {
+                    if (ticksInStage == 1) {
+                        mc.gui.setScreen(new CpucMultiplayerScreen(new CpucTitleScreen()));
+                    } else if (ticksInStage >= 30) {
+                        transition(Stage.CAPTURE_SERVER_LIST);
+                    }
+                }
+                case CAPTURE_SERVER_LIST -> {
+                    grabScreenshot(mc, "06_server_list.png", Stage.OPEN_SINGLEPLAYER);
+                }
+                case OPEN_SINGLEPLAYER -> {
+                    if (ticksInStage == 1) {
+                        mc.gui.setScreen(new CpucSingleplayerScreen(new CpucTitleScreen()));
+                    } else if (ticksInStage >= 25) {
+                        transition(Stage.CAPTURE_SINGLEPLAYER);
+                    }
+                }
+                case CAPTURE_SINGLEPLAYER -> {
+                    grabScreenshot(mc, "07_singleplayer.png", Stage.OPEN_KEYBINDS_KEYBOARD);
+                }
+                case OPEN_KEYBINDS_KEYBOARD -> {
+                    if (ticksInStage == 1) {
+                        ClickGuiScreen gui = new ClickGuiScreen(new CpucTitleScreen());
+                        gui.selectKeybindsTab();
+                        mc.gui.setScreen(gui);
+                    } else if (ticksInStage >= 24) {
+                        transition(Stage.CAPTURE_KEYBINDS_KEYBOARD);
+                    }
+                }
+                case CAPTURE_KEYBINDS_KEYBOARD -> {
+                    grabScreenshot(mc, "08_keybinds_keyboard.png", Stage.FINISH);
                 }
                 case FINISH -> {
                     writeReport(mc);

@@ -10,16 +10,24 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Displays live MCTiers combat rankings beside player nametags (and exposes badges to
- * {@link EnhancedNametagsModule}) via {@link TierTaggerService}'s non-blocking LRU+TTL cache.
+ * Displays live PvPHQ (and optional MCTiers) combat rankings beside player nametags (and exposes
+ * badges to {@link EnhancedNametagsModule}) via {@link TierTaggerService}'s non-blocking LRU+TTL cache.
  */
 public final class TierTaggerModule extends Module {
 
+    public enum TierSource {
+        PVPHQ,
+        AUTO,
+        MCTIERS
+    }
+
     public enum Gamemode {
         VANILLA("vanilla", "crystal"),
-        NETHPOT("nethop", "nethpot"),
         SWORD("sword"),
         AXE("axe"),
+        MACE("mace"),
+        NETHPOT("nethop", "neth_pot", "nethpot"),
+        POT("pot", "diamond_pot", "diapot"),
         UHC("uhc"),
         SMP("smp");
 
@@ -34,6 +42,7 @@ public final class TierTaggerModule extends Module {
         }
     }
 
+    private final ModeSetting<TierSource> tierSource;
     private final ModeSetting<Gamemode> gamemode;
     private final BoolSetting showRetired;
     private final BoolSetting fallbackHighestTier;
@@ -42,15 +51,21 @@ public final class TierTaggerModule extends Module {
     public TierTaggerModule() {
         super(
             "tier_tagger",
-            "Tier Tagger",
-            "Queries MCTiers asynchronously and displays color-coded combat tier badges on player nametags.",
+            "PvPHQ Tiers",
+            "Displays live PvPHQ (and optional MCTiers) PvP rank badges next to player nametags.",
             Category.COMBAT,
             true
+        );
+        this.tierSource = modeSetting(
+            "tier_source",
+            "Tier Source",
+            "Ranking source: PVPHQ (default), AUTO (PvPHQ with MCTiers/MCPvP fallback), or legacy MCTIERS.",
+            TierSource.PVPHQ
         );
         this.gamemode = modeSetting(
             "gamemode",
             "Gamemode",
-            "Primary MCTiers ladder to display (VANILLA = Crystal PvP).",
+            "Primary PvPHQ / tier ladder to display (VANILLA = Crystal PvP).",
             Gamemode.VANILLA
         );
         this.showRetired = boolSetting(
@@ -71,6 +86,10 @@ public final class TierTaggerModule extends Module {
             "Prepend a crisp colored [HT3] tier prefix to vanilla player nametags even when Enhanced Nametags is OFF.",
             true
         );
+    }
+
+    public TierSource getTierSource() {
+        return tierSource.get();
     }
 
     public Gamemode getGamemode() {
@@ -104,6 +123,7 @@ public final class TierTaggerModule extends Module {
         }
         return TierTaggerService.getInstance().resolveBadge(
             uuid,
+            tierSource.get(),
             gamemode.get(),
             showRetired.get(),
             fallbackHighestTier.get()

@@ -47,6 +47,9 @@ public final class KeybindManager {
     private final Map<String, List<Runnable>> globalTriggerListeners = new HashMap<>();
     private final Map<String, List<Consumer<Boolean>>> globalStateListeners = new HashMap<>();
     private final Set<String> heldModuleIds = new HashSet<>();
+    private final Map<String, MultiActionBinding> multiBindings = new LinkedHashMap<>();
+    private final Map<String, Map<String, Boolean>> heldMultiStates = new LinkedHashMap<>();
+    private Consumer<MultiActionBinding.ActionStep> externalActionHandler;
 
     public KeybindManager(ModuleManager moduleManager) {
         this.moduleManager = Objects.requireNonNull(moduleManager, "moduleManager");
@@ -140,6 +143,99 @@ public final class KeybindManager {
     }
 
     /**
+     * Registers an external action callback for non-module/non-global {@link MultiActionBinding.ActionStep}s
+     * such as {@code SWITCH_THEME}, {@code SWITCH_PROFILE}, and {@code START_DRILL}.
+     */
+    public void setExternalActionHandler(Consumer<MultiActionBinding.ActionStep> handler) {
+        this.externalActionHandler = handler;
+    }
+
+    public List<MultiActionBinding> getMultiBindings() {
+        return List.copyOf(multiBindings.values());
+    }
+
+    public Optional<MultiActionBinding> getMultiBinding(String id) {
+        if (id == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(multiBindings.get(id));
+    }
+
+    public MultiActionBinding addMultiBinding(MultiActionBinding binding) {
+        Objects.requireNonNull(binding, "binding");
+        multiBindings.put(binding.getId(), binding);
+        return binding;
+    }
+
+    public boolean removeMultiBinding(String id) {
+        if (id == null) {
+            return false;
+        }
+        heldMultiStates.remove(id);
+        return multiBindings.remove(id) != null;
+    }
+
+    public void clearMultiBindings() {
+        multiBindings.clear();
+        heldMultiStates.clear();
+    }
+
+    /**
+     * Appends {@code step} to an existing {@link MultiActionBinding} bound to {@code keyCode},
+     * or creates a new binding named {@code "Multi (<KEY>)"} if none exists for that key.
+     * Duplicate (type, targetId) steps are ignored.
+     */
+    public MultiActionBinding addStepToKey(int keyCode, BindMode mode, MultiActionBinding.ActionStep step) {
+        Objects.requireNonNull(step, "step");
+        if (keyCode < 0) {
+            throw new IllegalArgumentException("Cannot add multi-action step to UNBOUND key");
+        }
+        for (MultiActionBinding existing : multiBindings.values()) {
+            if (existing.getKeyCode() == keyCode) {
+                existing.addStep(step);
+                return existing;
+            }
+        }
+        String id = generateMultiBindingId(keyCode);
+        String name = "Multi (" + getKeyDisplayName(keyCode) + ")";
+        BindMode effectiveMode = mode == null ? BindMode.TOGGLE : mode;
+        MultiActionBinding created = new MultiActionBinding(id, name, keyCode, effectiveMode, List.of(step));
+        multiBindings.put(created.getId(), created);
+        return created;
+    }
+
+    /**
+     * Removes a step by index from the given {@link MultiActionBinding}, automatically removing
+     * the binding itself if no steps remain.
+     */
+    public void removeStepFromBinding(String bindingId, int stepIndex) {
+        if (bindingId == null) {
+            return;
+        }
+        MultiActionBinding binding = multiBindings.get(bindingId);
+        if (binding == null) {
+            return;
+        }
+        binding.removeStep(stepIndex);
+        if (binding.isEmpty()) {
+            multiBindings.remove(bindingId);
+            heldMultiStates.remove(bindingId);
+        }
+    }
+
+    private String generateMultiBindingId(int keyCode) {
+        String base = "multi_" + keyCode;
+        if (!multiBindings.containsKey(base)) {
+            return base;
+        }
+        int suffix = 2;
+        while (multiBindings.containsKey(base + "_" + suffix)) {
+            suffix++;
+        }
+        return base + "_" + suffix;
+    }
+
+    /**
      * Dispatches a GLFW key or mouse button event through all global and module bindings.
      *
      * @param keyCode    GLFW key code (32..348) or GLFW mouse button (0..7)
@@ -185,6 +281,26 @@ public final class KeybindManager {
                     module.toggle();
                 }
             }
+
+            for (MultiActionBinding binding : new ArrayList<>(multiBindings.values())) {
+                if (binding.getKeyCode() != keyCode || binding.isEmpty()) {
+                    continue;
+                }
+                handled = true;
+                if (binding.getBindMode() == BindMode.HOLD && !heldMultiStates.containsKey(binding.getId())) {
+                    Map<String, Boolean> snapshot = new LinkedHashMap<>();
+                    for (MultiActionBinding.ActionStep step : binding.getSteps()) {
+                        if (step.type().isModuleAction()) {
+                            moduleManager.getById(step.targetId())
+                                .ifPresent(m -> snapshot.putIfAbsent(m.getId(), m.isEnabled()));
+                        }
+                    }
+                    heldMultiStates.put(binding.getId(), snapshot);
+                }
+                for (MultiActionBinding.ActionStep step : binding.getSteps()) {
+                    executeMultiActionStep(step);
+                }
+            }
         } else if (action == ACTION_RELEASE) {
             for (KeybindEntry entry : globalBinds.values()) {
                 KeybindSetting setting = entry.setting();
@@ -200,13 +316,43 @@ public final class KeybindManager {
                     handled = true;
                 }
             }
+            for (MultiActionBinding binding : new ArrayList<>(multiBindings.values())) {
+                if (binding.getKeyCode() == keyCode && binding.getBindMode() == BindMode.HOLD) {
+                    Map<String, Boolean> previousStates = heldMultiStates.remove(binding.getId());
+                    if (previousStates != null) {
+                        restoreModuleStates(previousStates);
+                        handled = true;
+                    }
+                }
+            }
         }
 
         return handled;
     }
 
+    private void executeMultiActionStep(MultiActionBinding.ActionStep step) {
+        switch (step.type()) {
+            case TOGGLE_MODULE -> moduleManager.getById(step.targetId()).ifPresent(Module::toggle);
+            case ENABLE_MODULE -> moduleManager.getById(step.targetId()).ifPresent(m -> m.setEnabled(true));
+            case DISABLE_MODULE -> moduleManager.getById(step.targetId()).ifPresent(m -> m.setEnabled(false));
+            case TRIGGER_GLOBAL -> notifyGlobalTrigger(step.targetId());
+            case SWITCH_THEME, SWITCH_PROFILE, START_DRILL -> {
+                Consumer<MultiActionBinding.ActionStep> handler = this.externalActionHandler;
+                if (handler != null) {
+                    handler.accept(step);
+                }
+            }
+        }
+    }
+
+    private void restoreModuleStates(Map<String, Boolean> previousStates) {
+        for (Map.Entry<String, Boolean> entry : previousStates.entrySet()) {
+            moduleManager.getById(entry.getKey()).ifPresent(m -> m.setEnabled(entry.getValue()));
+        }
+    }
+
     /**
-     * Releases all currently held HOLD-mode global and module bindings (e.g. on focus loss or screen open).
+     * Releases all currently held HOLD-mode global, module, and multi-action bindings (e.g. on focus loss or screen open).
      */
     public void releaseAllHeld() {
         for (KeybindEntry entry : globalBinds.values()) {
@@ -217,6 +363,13 @@ public final class KeybindManager {
         for (String moduleId : new ArrayList<>(heldModuleIds)) {
             heldModuleIds.remove(moduleId);
             moduleManager.getById(moduleId).ifPresent(m -> m.setEnabled(false));
+        }
+        if (!heldMultiStates.isEmpty()) {
+            List<Map<String, Boolean>> snapshots = new ArrayList<>(heldMultiStates.values());
+            heldMultiStates.clear();
+            for (Map<String, Boolean> snapshot : snapshots) {
+                restoreModuleStates(snapshot);
+            }
         }
     }
 
@@ -302,6 +455,63 @@ public final class KeybindManager {
             }
         }
         return Collections.unmodifiableList(result);
+    }
+
+    /**
+     * Computes a per-key summary aggregating single CPUC entries, multi-action bindings,
+     * and vanilla Minecraft bindings for visual keyboard rendering.
+     */
+    public KeySummary getKeySummary(int keyCode, Collection<VanillaKeyInfo> vanillaKeys) {
+        return buildKeySummary(keyCode, getAllEntries(), vanillaKeys);
+    }
+
+    /**
+     * Builds an ordered keyCode -> {@link KeySummary} lookup map across the requested key codes.
+     */
+    public Map<Integer, KeySummary> buildKeyboardMap(Collection<Integer> keyCodes, Collection<VanillaKeyInfo> vanillaKeys) {
+        if (keyCodes == null || keyCodes.isEmpty()) {
+            return Map.of();
+        }
+        List<KeybindEntry> allEntries = getAllEntries();
+        Map<Integer, KeySummary> map = new LinkedHashMap<>(keyCodes.size());
+        for (Integer keyCode : keyCodes) {
+            if (keyCode != null) {
+                map.put(keyCode, buildKeySummary(keyCode, allEntries, vanillaKeys));
+            }
+        }
+        return Collections.unmodifiableMap(map);
+    }
+
+    private KeySummary buildKeySummary(int keyCode, List<KeybindEntry> allEntries, Collection<VanillaKeyInfo> vanillaKeys) {
+        if (keyCode < 0) {
+            return new KeySummary(KeybindSetting.UNBOUND, getKeyDisplayName(KeybindSetting.UNBOUND), List.of(), List.of(), List.of());
+        }
+        boolean isMouse = keyCode <= KeybindSetting.MAX_MOUSE_BUTTON;
+
+        List<KeybindEntry> matchedEntries = new ArrayList<>();
+        for (KeybindEntry entry : allEntries) {
+            if (entry.setting().getKeyCode() == keyCode) {
+                matchedEntries.add(entry);
+            }
+        }
+
+        List<MultiActionBinding> matchedMulti = new ArrayList<>();
+        for (MultiActionBinding binding : multiBindings.values()) {
+            if (binding.getKeyCode() == keyCode) {
+                matchedMulti.add(binding);
+            }
+        }
+
+        List<VanillaKeyInfo> matchedVanilla = new ArrayList<>();
+        if (vanillaKeys != null && !vanillaKeys.isEmpty()) {
+            for (VanillaKeyInfo vanilla : vanillaKeys) {
+                if (vanilla != null && vanilla.glfwKey() == keyCode && vanilla.isMouse() == isMouse) {
+                    matchedVanilla.add(vanilla);
+                }
+            }
+        }
+
+        return new KeySummary(keyCode, getKeyDisplayName(keyCode), matchedEntries, matchedMulti, matchedVanilla);
     }
 
     /**
@@ -483,5 +693,44 @@ public final class KeybindManager {
         String otherId,
         String otherName
     ) {
+    }
+
+    public record KeySummary(
+        int keyCode,
+        String keyLabel,
+        List<KeybindEntry> cpucEntries,
+        List<MultiActionBinding> multiBindings,
+        List<VanillaKeyInfo> vanillaBindings
+    ) {
+        public KeySummary {
+            Objects.requireNonNull(keyLabel, "keyLabel");
+            cpucEntries = cpucEntries == null ? List.of() : List.copyOf(cpucEntries);
+            multiBindings = multiBindings == null ? List.of() : List.copyOf(multiBindings);
+            vanillaBindings = vanillaBindings == null ? List.of() : List.copyOf(vanillaBindings);
+        }
+
+        public int totalCpucActionCount() {
+            int count = cpucEntries.size();
+            for (MultiActionBinding binding : multiBindings) {
+                count += binding.getSteps().size();
+            }
+            return count;
+        }
+
+        public boolean isBound() {
+            return totalCpucActionCount() > 0;
+        }
+
+        public boolean isMultiAction() {
+            return totalCpucActionCount() >= 2;
+        }
+
+        public boolean hasVanillaOnly() {
+            return totalCpucActionCount() == 0 && !vanillaBindings.isEmpty();
+        }
+
+        public boolean hasVanillaOverlap() {
+            return totalCpucActionCount() > 0 && !vanillaBindings.isEmpty();
+        }
     }
 }

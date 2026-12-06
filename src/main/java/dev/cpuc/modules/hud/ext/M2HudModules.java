@@ -7,9 +7,9 @@ import dev.cpuc.core.module.ModuleManager;
 import java.util.Objects;
 
 /**
- * Single-line registration helper for all 7 Milestone 2 Extended HUD Widgets,
- * including Fabric {@code HudElementRegistry} replacements for Scoreboard &amp; Bossbar
- * and the {@link KeybindManager#BIND_SCOREBOARD_TOGGLE} quick-toggle binding.
+ * Single-line registration helper for all Milestone 2 Extended HUD Widgets,
+ * including Fabric {@code HudElementRegistry} hooks for Scoreboard, Bossbar,
+ * Saturation &amp; Exhaustion overlay, and the {@link KeybindManager#BIND_SCOREBOARD_TOGGLE} quick-toggle binding.
  */
 public final class M2HudModules {
     private M2HudModules() {
@@ -34,5 +34,8 @@ public final class M2HudModules {
 
         MiniMapRadarHudModule miniMapRadar = manager.register(new MiniMapRadarHudModule());
         miniMapRadar.bind(bus);
+
+        SaturationHudModule saturationHud = manager.register(new SaturationHudModule());
+        saturationHud.installHooks();
     }
 }

@@ -5,6 +5,7 @@ import dev.cpuc.core.event.ClientTickEvent;
 import dev.cpuc.core.event.EventBus;
 import dev.cpuc.core.event.HudExtractEvent;
 import dev.cpuc.core.input.KeybindManager;
+import dev.cpuc.core.input.MultiActionBinding;
 import dev.cpuc.core.module.HudModule;
 import dev.cpuc.core.module.HudSnapEngine;
 import dev.cpuc.core.module.ModuleManager;
@@ -21,6 +22,9 @@ import dev.cpuc.modules.hud.M1HudModules;
 import dev.cpuc.modules.hud.ext.M2HudModules;
 import dev.cpuc.modules.qol.M2QolModules;
 import dev.cpuc.modules.system.M3SystemModules;
+import dev.cpuc.modules.training.HotkeyAnchorDrillModule;
+import dev.cpuc.modules.training.ReTotemTrainerModule;
+import dev.cpuc.modules.training.TrainingModules;
 import dev.cpuc.modules.visuals.M1VisualsClarityModules;
 import dev.cpuc.modules.visuals.ext.M2VisualsModules;
 import dev.cpuc.selftest.CpucSelfTestHarness;
@@ -112,6 +116,7 @@ public final class CpucClient implements ClientModInitializer {
         M2VisualsModules.registerAll(this.moduleManager, this.eventBus);
         M2QolModules.registerAll(this.moduleManager, this.eventBus, this.keybindManager);
         M3SystemModules.registerAll(this.moduleManager, this.eventBus, configDir);
+        TrainingModules.registerAll(this.moduleManager, this.eventBus, this.keybindManager, configDir);
         LOGGER.info("[{}] Registered {} modules ({} HUD widgets)",
             CLIENT_NAME,
             this.moduleManager.getAll().size(),
@@ -142,6 +147,55 @@ public final class CpucClient implements ClientModInitializer {
             } else if (mc.gui.screen() == null) {
                 playTactileClick(1.20f);
                 mc.gui.setScreen(new HudEditorScreen(null));
+            }
+        });
+
+        this.keybindManager.setExternalActionHandler(step -> {
+            if (step == null || step.type() == null || step.targetId() == null) {
+                return;
+            }
+            switch (step.type()) {
+                case SWITCH_THEME -> {
+                    themeManager.applyPreset(step.targetId());
+                    playTactileClick(1.25f);
+                }
+                case SWITCH_PROFILE -> {
+                    try {
+                        profileManager.loadProfile(step.targetId());
+                        markHudLayoutDirty();
+                        playTactileClick(1.18f);
+                    } catch (Exception e) {
+                        LOGGER.warn("[{}] Multi-action profile switch failed for {}", CLIENT_NAME, step.targetId(), e);
+                    }
+                }
+                case START_DRILL -> {
+                    String target = step.targetId().toUpperCase(java.util.Locale.ROOT);
+                    if ("FLASH_REFLEX".equals(target)) {
+                        moduleManager.getByClass(ReTotemTrainerModule.class).ifPresent(m -> {
+                            m.setEnabled(true);
+                            if (m.isDrillActive()) {
+                                m.stopFlashDrill();
+                            } else {
+                                m.startFlashDrill();
+                            }
+                        });
+                    } else {
+                        moduleManager.getByClass(HotkeyAnchorDrillModule.class).ifPresent(m -> {
+                            try {
+                                HotkeyAnchorDrillModule.DrillMode mode = HotkeyAnchorDrillModule.DrillMode.valueOf(target);
+                                if (m.isDrillRunning() && m.getDrillMode() == mode) {
+                                    m.stopDrill();
+                                } else {
+                                    m.startDrill(mode);
+                                }
+                            } catch (IllegalArgumentException ignored) {
+                            }
+                        });
+                    }
+                    playTactileClick(1.28f);
+                }
+                default -> {
+                }
             }
         });
     }
