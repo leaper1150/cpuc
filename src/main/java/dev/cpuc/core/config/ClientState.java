@@ -7,12 +7,16 @@ import java.util.Objects;
  */
 public final class ClientState {
     public static final String DEFAULT_PROFILE = "default";
+    public static final String DEFAULT_MULTIPLAYER_TAB = "FEATURED";
 
     private String activeProfile = DEFAULT_PROFILE;
     private boolean competitiveSafeMode = false;
     private boolean customTitleScreen = true;
     private boolean tactileUiSounds = true;
     private boolean borderlessFullscreen = false;
+    private boolean pvpOptionsApplied = false;
+    private boolean firstBootTutorialDone = false;
+    private String multiplayerLastTab = DEFAULT_MULTIPLAYER_TAB;
 
     public ClientState() {
     }
@@ -74,6 +78,32 @@ public final class ClientState {
         this.borderlessFullscreen = borderlessFullscreen;
     }
 
+    public boolean isPvpOptionsApplied() {
+        return pvpOptionsApplied;
+    }
+
+    public void setPvpOptionsApplied(boolean pvpOptionsApplied) {
+        this.pvpOptionsApplied = pvpOptionsApplied;
+    }
+
+    public boolean isFirstBootTutorialDone() {
+        return firstBootTutorialDone;
+    }
+
+    public void setFirstBootTutorialDone(boolean firstBootTutorialDone) {
+        this.firstBootTutorialDone = firstBootTutorialDone;
+    }
+
+    public String getMultiplayerLastTab() {
+        return (multiplayerLastTab == null || multiplayerLastTab.isBlank())
+            ? DEFAULT_MULTIPLAYER_TAB
+            : multiplayerLastTab;
+    }
+
+    public void setMultiplayerLastTab(String tab) {
+        this.multiplayerLastTab = (tab == null || tab.isBlank()) ? DEFAULT_MULTIPLAYER_TAB : tab.trim();
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
@@ -82,11 +112,17 @@ public final class ClientState {
             && customTitleScreen == that.customTitleScreen
             && tactileUiSounds == that.tactileUiSounds
             && borderlessFullscreen == that.borderlessFullscreen
+            && pvpOptionsApplied == that.pvpOptionsApplied
+            && firstBootTutorialDone == that.firstBootTutorialDone
+            && Objects.equals(multiplayerLastTab, that.multiplayerLastTab)
             && Objects.equals(activeProfile, that.activeProfile);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(activeProfile, competitiveSafeMode, customTitleScreen, tactileUiSounds, borderlessFullscreen);
+        return Objects.hash(
+            activeProfile, competitiveSafeMode, customTitleScreen, tactileUiSounds,
+            borderlessFullscreen, pvpOptionsApplied, firstBootTutorialDone, multiplayerLastTab
+        );
     }
 }

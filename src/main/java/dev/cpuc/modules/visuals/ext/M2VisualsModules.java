@@ -11,8 +11,6 @@ public final class M2VisualsModules {
     }
 
     public static void registerAll(ModuleManager manager, EventBus bus) {
-        manager.register(new TierTaggerModule());
-        manager.register(new EnhancedNametagsModule());
         manager.register(new LegacyVisualsModule());
         manager.register(new ItemPhysicsModule());
         manager.register(new ProjectileOpacityModule());

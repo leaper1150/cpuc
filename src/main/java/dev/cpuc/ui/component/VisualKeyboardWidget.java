@@ -62,6 +62,7 @@ public final class VisualKeyboardWidget {
     }
 
     private static final List<TypeOption> TYPE_OPTIONS = List.of(
+            new TypeOption(null, "Vanilla Key", "Filter vanilla controls (e.g. Slot 9, Offhand)..."),
             new TypeOption(ActionType.TOGGLE_MODULE, "Toggle Mod", "Filter modules..."),
             new TypeOption(ActionType.ENABLE_MODULE, "Enable Mod", "Filter modules..."),
             new TypeOption(ActionType.DISABLE_MODULE, "Disable Mod", "Filter modules..."),
@@ -790,23 +791,22 @@ public final class VisualKeyboardWidget {
             }
         }
 
-        // Vanilla bindings info footer (non-destructive)
+        // Vanilla bindings rows (each with its own [×] unbind button!)
         if (!summary.vanillaBindings().isEmpty()) {
-            String vanillaNames = summary.vanillaBindings().stream()
-                    .map(v -> prettifyVanillaKey(v.displayName()))
-                    .distinct()
-                    .collect(Collectors.joining(", "));
             boolean overlap = summary.hasVanillaOverlap();
             int vCol = overlap ? UiDraw.COLOR_AMBER : COLOR_VANILLA_SLATE;
-            GlassRenderer.drawRoundedRect(
-                    gui, x + padX, curY, rowW, 18.0f, CornerRadii.uniform(5.0f),
-                    ColorMath.withAlphaF(vCol, overlap ? 0.12f : 0.10f),
-                    ColorMath.withAlphaF(vCol, overlap ? 0.45f : 0.25f), 0.75f
-            );
-            GlassRenderer.drawCircle(gui, x + padX + 8.0f, curY + 9.0f, 2.0f, vCol, 0, 0.0f);
-            String label = UiDraw.truncate(CpucFonts.Face.MONO, "VANILLA: " + vanillaNames, (rowW - 22.0f) / 0.72f);
-            CpucFonts.drawScaled(gui, CpucFonts.Face.MONO, label, x + padX + 14.0f, curY + 5.6f, 0.72f, vCol);
-            curY += 18.0f + rowGap;
+            for (KeybindManager.VanillaKeyInfo v : summary.vanillaBindings()) {
+                boolean rowHover = allowHover && UiDraw.isInside(mouseX, mouseY, x + padX, curY, rowW, rowH);
+                drawInspectorActionRow(
+                        gui, x + padX, curY, rowW, rowH,
+                        "VANILLA", vCol,
+                        KeybindManager.friendlyVanillaName(v.displayName()),
+                        overlap ? "Overlaps CPUC" : "Minecraft Control",
+                        null, false,
+                        rowHover, mouseX, mouseY, allowHover, theme
+                );
+                curY += rowH + rowGap;
+            }
         }
 
         // 3. Inline Action Picker
@@ -1046,7 +1046,9 @@ public final class VisualKeyboardWidget {
                     continue;
                 }
 
-                boolean alreadyAdded = hasMatchingStep(summary, selectedActionType, target.id());
+                boolean alreadyAdded = selectedActionType == null
+                        ? hasMatchingVanilla(summary, target.id())
+                        : hasMatchingStep(summary, selectedActionType, target.id());
                 boolean hovered = allowTargetHover && UiDraw.isInside(mouseX, mouseY, ix, iy, itemW, itemH);
                 CornerRadii ir = CornerRadii.uniform(5.0f);
 
@@ -1075,7 +1077,7 @@ public final class VisualKeyboardWidget {
                     }
                 }
 
-                String rightTag = alreadyAdded ? "ADDED" : "+ ADD";
+                String rightTag = alreadyAdded ? "BOUND" : (selectedActionType == null ? "BIND" : "+ ADD");
                 int rightTagCol = alreadyAdded ? UiDraw.COLOR_EMERALD : (hovered ? typeCol : theme.textMuted());
                 float rightTagW = CpucFonts.scaledWidth(CpucFonts.Face.MONO, rightTag, 0.64f);
                 CpucFonts.drawScaled(
@@ -1284,6 +1286,27 @@ public final class VisualKeyboardWidget {
                     curY += rowH + rowGap;
                 }
             }
+        } else {
+            curY += 24.0f + rowGap;
+        }
+
+        // Vanilla binding rows: click [×] to unbind a vanilla key directly
+        if (!summary.vanillaBindings().isEmpty()) {
+            Minecraft mc = Minecraft.getInstance();
+            for (KeybindManager.VanillaKeyInfo v : summary.vanillaBindings()) {
+                float remY = curY + (rowH - remS) * 0.5f;
+                if (UiDraw.isInside(mx, my, remX - 2.0f, remY - 2.0f, remS + 4.0f, remS + 4.0f)) {
+                    if (mc != null && KeybindManager.rebindVanillaKey(mc.options, v.id(), KeybindSetting.UNBOUND)) {
+                        client.playTactileClick(0.95f);
+                        if (callbacks != null) {
+                            callbacks.onKeybindsMutated();
+                            callbacks.onToast("Unbound vanilla " + KeybindManager.friendlyVanillaName(v.displayName()), false);
+                        }
+                    }
+                    return true;
+                }
+                curY += rowH + rowGap;
+            }
         }
 
         // Inline Action Picker clicks
@@ -1345,6 +1368,20 @@ public final class VisualKeyboardWidget {
                     float ix = px + 4.0f + col * (itemW + tGap);
                     float iy = pCurY + 4.0f + row * (itemH + tGap) - pickerScroll;
                     if (UiDraw.isInside(mx, my, ix, iy, itemW, itemH)) {
+                        if (selectedActionType == null) {
+                            // Direct Vanilla Minecraft KeyMapping rebind (e.g. X -> Hotbar Slot 9)!
+                            Minecraft mc = Minecraft.getInstance();
+                            if (mc != null && KeybindManager.rebindVanillaKey(mc.options, target.id(), selectedKeyCode)) {
+                                client.playTactileClick(1.28f);
+                                if (callbacks != null) {
+                                    callbacks.onKeybindsMutated();
+                                    callbacks.onToast("Bound " + summary.keyLabel() + " → " + target.label() + "!", false);
+                                }
+                            } else if (callbacks != null) {
+                                callbacks.onToast("Unable to rebind vanilla control right now", true);
+                            }
+                            return true;
+                        }
                         if (hasMatchingStep(summary, selectedActionType, target.id())) {
                             client.playTactileClick(0.95f);
                             if (callbacks != null) {
@@ -1492,11 +1529,11 @@ public final class VisualKeyboardWidget {
             cur += cpucCount * (actionRowH + actionRowGap);
         }
         if (!summary.vanillaBindings().isEmpty()) {
-            cur += 18.0f + actionRowGap;
+            cur += summary.vanillaBindings().size() * (actionRowH + actionRowGap);
         }
 
         float pickerTop = cur + 2.0f;
-        int typePillCols = availW >= 390.0f ? 6 : 3;
+        int typePillCols = availW >= 420.0f ? 7 : 4;
         int typeRows = (TYPE_OPTIONS.size() + typePillCols - 1) / typePillCols;
         float typePillH = 18.0f;
         float pickerSearchH = 21.0f;
@@ -1545,7 +1582,31 @@ public final class VisualKeyboardWidget {
         List<PickerTarget> raw = new ArrayList<>();
         CpucClient client = CpucClient.getInstance();
 
-        switch (selectedActionType) {
+        if (selectedActionType == null) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.options != null && mc.options.keyMappings != null) {
+                List<PickerTarget> priority = new ArrayList<>();
+                List<PickerTarget> others = new ArrayList<>();
+                for (net.minecraft.client.KeyMapping mapping : mc.options.keyMappings) {
+                    if (mapping == null) {
+                        continue;
+                    }
+                    String id = mapping.getName();
+                    String friendly = KeybindManager.friendlyVanillaName(id);
+                    PickerTarget pt = new PickerTarget(id, friendly, "Vanilla", 0, 0);
+                    if (id.startsWith("key.hotbar.") || "key.swapOffhand".equals(id)
+                            || "key.sprint".equals(id) || "key.sneak".equals(id)
+                            || "key.attack".equals(id) || "key.use".equals(id)
+                            || "key.drop".equals(id) || "key.inventory".equals(id)) {
+                        priority.add(pt);
+                    } else {
+                        others.add(pt);
+                    }
+                }
+                raw.addAll(priority);
+                raw.addAll(others);
+            }
+        } else switch (selectedActionType) {
             case TOGGLE_MODULE, ENABLE_MODULE, DISABLE_MODULE -> {
                 if (client != null) {
                     for (Module m : client.moduleManager().getAll()) {
@@ -1592,6 +1653,18 @@ public final class VisualKeyboardWidget {
         return filtered;
     }
 
+    private static boolean hasMatchingVanilla(KeybindManager.KeySummary summary, String mappingName) {
+        if (summary == null || mappingName == null) {
+            return false;
+        }
+        for (KeybindManager.VanillaKeyInfo v : summary.vanillaBindings()) {
+            if (mappingName.equals(v.id())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean hasMatchingStep(KeybindManager.KeySummary summary, ActionType type, String targetId) {
         if (summary == null || targetId == null) {
             return false;
@@ -1623,7 +1696,7 @@ public final class VisualKeyboardWidget {
 
     public static int actionTypeColor(ActionType type, Theme theme) {
         if (type == null) {
-            return theme.accentPrimary();
+            return UiDraw.COLOR_AMBER;
         }
         return switch (type) {
             case TOGGLE_MODULE, TRIGGER_GLOBAL -> theme.accentPrimary();

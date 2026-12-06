@@ -43,6 +43,7 @@ public final class CpucTitleScreen extends Screen {
     private static Runnable accountSwitcherAction = null;
 
     private final ThemePickerOverlay themePicker = new ThemePickerOverlay();
+    private final CpucTutorialOverlay tutorialOverlay = new CpucTutorialOverlay();
     private final SpringFloat introSpring = SpringFloat.create(SpringFloat.Preset.SMOOTH, 0.0f);
     private float introElapsed = 0.0f;
 
@@ -66,9 +67,14 @@ public final class CpucTitleScreen extends Screen {
     private float quitX, quitY, quitW, quitH;
     private float themePillX, themePillY, themePillW, themePillH;
     private float avatarX, avatarY, avatarW, avatarH;
+    private float guidePillX, guidePillY, guidePillW, guidePillH;
 
     public CpucTitleScreen() {
         super(Component.literal("CPUC Title Screen"));
+    }
+
+    public CpucTutorialOverlay getTutorialOverlay() {
+        return tutorialOverlay;
     }
 
     /**
@@ -91,6 +97,12 @@ public final class CpucTitleScreen extends Screen {
         focusIndex = -1;
         lastMouseX = -1;
         lastMouseY = -1;
+        CpucClient client = CpucClient.getInstance();
+        if (client != null && client.profileManager() != null
+                && !client.profileManager().getState().isFirstBootTutorialDone()
+                && !Boolean.getBoolean("cpuc.selftest")) {
+            tutorialOverlay.open();
+        }
     }
 
     @Override
@@ -155,6 +167,11 @@ public final class CpucTitleScreen extends Screen {
         if (toastTimer > 0.0f) {
             float alpha = Math.min(1.0f, toastTimer / 0.35f);
             UiDraw.drawToast(gui, this.width, this.height, toastMessage, false, alpha, theme, style);
+        }
+
+        // 8. First-boot / replayable skippable Client Tutorial Overlay
+        if (tutorialOverlay.isRendering()) {
+            tutorialOverlay.render(gui, this.width, this.height, mouseX, mouseY, dt, theme, style);
         }
     }
 
@@ -544,7 +561,8 @@ public final class CpucTitleScreen extends Screen {
 
     private void renderVersionPill(GuiGraphicsExtractor gui, float intro, Theme theme, GlassStyle style) {
         boolean compact = isCompactHeight();
-        String text = "CPUC v1.0.0 // MC 26.2";
+        String verShort = CpucClient.VERSION.replace("+26.2", "");
+        String text = "CPUC v" + verShort + " // MC 26.2";
         float scale = compact ? 0.86f : 1.0f;
         float tw = CpucFonts.scaledWidth(CpucFonts.Face.MONO, text, scale);
         float w = tw + 26.0f;
@@ -563,10 +581,29 @@ public final class CpucTitleScreen extends Screen {
         CpucFonts.drawScaled(gui, CpucFonts.Face.MONO, text, x + 18.0f,
                 y + (h - CpucFonts.lineHeight() * scale) * 0.5f + 0.5f, scale,
                 ColorMath.withAlphaF(theme.textSecondary(), intro));
+
+        // Subtle replayable [? Guide] pill to the left of the Version Pill
+        String guideLabel = "? Guide";
+        guidePillW = CpucFonts.scaledWidth(CpucFonts.Face.MONO, guideLabel, scale) + 18.0f;
+        guidePillH = h;
+        guidePillX = x - guidePillW - 7.0f;
+        guidePillY = y;
+        GlassRenderer.drawRoundedRect(
+                gui, guidePillX, guidePillY, guidePillW, guidePillH, pill,
+                ColorMath.withAlphaF(theme.glassBaseColor(), 0.56f * intro),
+                ColorMath.withAlphaF(theme.accentPrimary(), 0.36f * intro), 0.85f
+        );
+        CpucFonts.drawCentered(gui, CpucFonts.Face.MONO, guideLabel,
+                guidePillX + guidePillW * 0.5f,
+                guidePillY + (guidePillH - CpucFonts.lineHeight() * scale) * 0.5f + 0.5f,
+                scale, ColorMath.withAlphaF(theme.accentPrimary(), intro), false);
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (tutorialOverlay.isVisible()) {
+            return tutorialOverlay.mouseClicked(event);
+        }
         focusIndex = -1;
         if (themePicker.isVisible() && themePicker.mouseClicked(event)) {
             return true;
@@ -577,6 +614,12 @@ public final class CpucTitleScreen extends Screen {
 
         double mx = event.x();
         double my = event.y();
+
+        if (UiDraw.isInside(mx, my, guidePillX, guidePillY, guidePillW, guidePillH)) {
+            CpucClient.getInstance().playTactileClick(1.22f);
+            tutorialOverlay.open();
+            return true;
+        }
 
         if (UiDraw.isInside(mx, my, themePillX, themePillY, themePillW, themePillH)) {
             activateFocusIndex(6);
@@ -697,6 +740,9 @@ public final class CpucTitleScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (tutorialOverlay.isVisible()) {
+            return tutorialOverlay.keyPressed(event);
+        }
         if (themePicker.isVisible() && themePicker.keyPressed(event)) {
             return true;
         }

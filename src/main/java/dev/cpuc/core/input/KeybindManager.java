@@ -540,6 +540,91 @@ public final class KeybindManager {
     }
 
     /**
+     * Rebinds a live Minecraft vanilla {@link KeyMapping} (by {@link KeyMapping#getName()})
+     * to the given GLFW key/mouse code (or {@link KeybindSetting#UNBOUND} to unbind) and saves {@code options.txt}.
+     *
+     * @return {@code true} if the matching vanilla keybind was found and updated
+     */
+    public static boolean rebindVanillaKey(Options options, String mappingName, int keyCode) {
+        if (options == null || options.keyMappings == null || mappingName == null || mappingName.isBlank()) {
+            return false;
+        }
+        for (KeyMapping mapping : options.keyMappings) {
+            if (mapping != null && mappingName.equals(mapping.getName())) {
+                InputConstants.Key newKey;
+                if (keyCode == KeybindSetting.UNBOUND) {
+                    newKey = InputConstants.UNKNOWN;
+                } else if (keyCode <= KeybindSetting.MAX_MOUSE_BUTTON) {
+                    newKey = InputConstants.Type.MOUSE.getOrCreate(keyCode);
+                } else {
+                    newKey = InputConstants.Type.KEYSYM.getOrCreate(keyCode);
+                }
+                mapping.setKey(newKey);
+                KeyMapping.resetMapping();
+                options.save();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns a clean human-readable label for a vanilla {@link KeyMapping} translation key
+     * (e.g. {@code "key.hotbar.9"} -> {@code "Hotbar Slot 9"}, {@code "key.swapOffhand"} -> {@code "Swap Offhand"}).
+     */
+    public static String friendlyVanillaName(String rawName) {
+        if (rawName == null || rawName.isBlank()) {
+            return "";
+        }
+        if (rawName.startsWith("key.hotbar.")) {
+            return "Hotbar Slot " + rawName.substring("key.hotbar.".length());
+        }
+        return switch (rawName) {
+            case "key.swapOffhand" -> "Swap Offhand";
+            case "key.attack" -> "Attack / Destroy";
+            case "key.use" -> "Use Item / Place";
+            case "key.sprint" -> "Sprint";
+            case "key.sneak" -> "Sneak";
+            case "key.jump" -> "Jump";
+            case "key.forward" -> "Walk Forward";
+            case "key.back" -> "Walk Backward";
+            case "key.left" -> "Strafe Left";
+            case "key.right" -> "Strafe Right";
+            case "key.drop" -> "Drop Item";
+            case "key.inventory" -> "Inventory";
+            case "key.pickItem" -> "Pick Block";
+            case "key.togglePerspective" -> "Toggle Perspective";
+            case "key.playerlist" -> "Player List";
+            case "key.chat" -> "Open Chat";
+            case "key.command" -> "Open Command";
+            case "key.screenshot" -> "Screenshot";
+            case "key.fullscreen" -> "Fullscreen";
+            case "key.advancements" -> "Advancements";
+            default -> {
+                String s = rawName.startsWith("key.") ? rawName.substring(4) : rawName;
+                int dot = s.lastIndexOf('.');
+                if (dot >= 0 && dot + 1 < s.length()) {
+                    s = s.substring(dot + 1);
+                }
+                StringBuilder sb = new StringBuilder(s.length() + 4);
+                for (int i = 0; i < s.length(); i++) {
+                    char c = s.charAt(i);
+                    if (i == 0) {
+                        sb.append(Character.toUpperCase(c));
+                    } else if (Character.isUpperCase(c)) {
+                        sb.append(' ').append(c);
+                    } else if (c == '_' || c == '.') {
+                        sb.append(' ');
+                    } else {
+                        sb.append(c);
+                    }
+                }
+                yield sb.toString().trim();
+            }
+        };
+    }
+
+    /**
      * Returns a compact, human-readable uppercase badge label for any GLFW key or mouse button code.
      * Pure Java lookup with zero native GLFW calls so it works identically in headless unit tests.
      */

@@ -38,6 +38,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -100,10 +101,12 @@ public final class PracticeArenaManager {
     public static final long ARENA_AFTERNOON_TIME = 6000L;
 
     private static final int RESTOCK_INTERVAL_TICKS = 15;
-    private static final long AUTO_POP_MIN_TICKS = 40L;   // 2.0s
-    private static final long AUTO_POP_MAX_TICKS = 96L;   // 4.8s
-    private static final long DOUBLE_POP_MIN_TICKS = 12L; // 0.60s
-    private static final long DOUBLE_POP_MAX_TICKS = 19L; // 0.95s
+    private static final long AUTO_POP_MIN_TICKS = 40L;        // 2.0s (Offhand Re-Totem)
+    private static final long AUTO_POP_MAX_TICKS = 88L;        // 4.4s (Offhand Re-Totem)
+    private static final long DOUBLE_HAND_POP_MIN_TICKS = 24L; // 1.2s (Rapid Double-Handing)
+    private static final long DOUBLE_HAND_POP_MAX_TICKS = 48L; // 2.4s (Rapid Double-Handing)
+    private static final long DOUBLE_POP_MIN_TICKS = 5L;       // 0.25s rapid 2nd pop follow-up
+    private static final long DOUBLE_POP_MAX_TICKS = 9L;       // 0.45s rapid 2nd pop follow-up
     private static final long DUMMY_HEAL_DELAY_TICKS = 8L;
     private static final int MIN_SPARE_TOTEMS = 10;
 
@@ -177,6 +180,12 @@ public final class PracticeArenaManager {
     private int botStrafeDir = 1;
     private long botNextStrafeFlipTick = 0L;
     private long botNextJumpTick = 0L;
+    private long botNextRushTick = 0L;
+    private long botRushUntilTick = 0L;
+    private long botLastAttackTick = -100L;
+    private int botRushHitsLeft = 0;
+    private boolean playerWasDead = false;
+    private boolean pendingRespawnKitRestore = false;
 
     private PracticeArenaManager(Path configDir) {
         this.configFile = configDir != null ? configDir.resolve(FILE_NAME) : null;
@@ -337,11 +346,10 @@ public final class PracticeArenaManager {
         }
 
         // Schedule server work:
-        // - Bot strafing runs every tick when BotMode == STRAFE (every 10t when STAND)
-        // - Auto-Restock runs every 15 ticks
+        // - Bot physics/strafing runs every tick when BotMode == STRAFE or STAND (so Stand keeps real physics!)
+        // - Auto-Restock runs every 15 ticks (only adds to inventory 9..35 while alive; restores hotbar on respawn!)
         // - Real Auto-Pop & Double-Pop follow-up run precisely when armed & player has offhand Totem
-        boolean runBot = (botMode == BotMode.STRAFE)
-            || (botMode == BotMode.STAND && (sessionTickCounter % 10L == 0L));
+        boolean runBot = botMode != BotMode.OFF;
         boolean runRestock = autoRestock && (sessionTickCounter % RESTOCK_INTERVAL_TICKS == 0L);
 
         boolean triggerFirstPop = false;
@@ -352,6 +360,7 @@ public final class PracticeArenaManager {
             QuickTotemModule.PracticeMode mode = qt != null
                 ? qt.getPracticeMode()
                 : QuickTotemModule.PracticeMode.OFFHAND_RETOTEM;
+            double speed = qt != null ? qt.getPopSpeedMultiplier() : 1.0;
 
             // Handle pending Double-Pop follow-up
             if (pendingDoublePopTick > 0L && sessionTickCounter >= pendingDoublePopTick) {
@@ -367,13 +376,14 @@ public final class PracticeArenaManager {
             if (!hasOffhandTotem || awaitingRecovery || pendingDoublePopTick > 0L) {
                 nextAutoPopTick = -1L;
             } else if (nextAutoPopTick < 0L) {
-                nextAutoPopTick = sessionTickCounter + computePopDelayTicks(mode, qt != null ? qt.getCurrentStreak() : 0);
+                nextAutoPopTick = sessionTickCounter + computePopDelayTicks(mode, qt != null ? qt.getCurrentStreak() : 0, speed);
             } else if (sessionTickCounter >= nextAutoPopTick) {
                 triggerFirstPop = true;
                 nextAutoPopTick = -1L;
                 if (mode == QuickTotemModule.PracticeMode.DOUBLE_HAND && qt != null && qt.isDoublePopFollowUp()) {
-                    pendingDoublePopTick = sessionTickCounter + ThreadLocalRandom.current()
-                        .nextLong(DOUBLE_POP_MIN_TICKS, DOUBLE_POP_MAX_TICKS + 1L);
+                    long rawFollow = ThreadLocalRandom.current().nextLong(DOUBLE_POP_MIN_TICKS, DOUBLE_POP_MAX_TICKS + 1L);
+                    long scaledFollow = Math.max(4L, Math.round(rawFollow / speed));
+                    pendingDoublePopTick = sessionTickCounter + scaledFollow;
                 }
             }
         } else {
@@ -381,16 +391,15 @@ public final class PracticeArenaManager {
             pendingDoublePopTick = -1L;
         }
 
-        if ((runBot || runRestock || triggerFirstPop || triggerFollowUpPop)
+        if ((runBot || runRestock || triggerFirstPop || triggerFollowUpPop || playerWasDead || pendingRespawnKitRestore)
             && serverTickInFlight.compareAndSet(false, true)) {
             final boolean doBot = runBot;
             final boolean doRestock = runRestock;
             final boolean doPop = triggerFirstPop;
             final boolean doFollowUp = triggerFollowUpPop;
-            final int preferredTotemSlot = lastKnownHotbarTotemSlot;
             server.execute(() -> {
                 try {
-                    runServerTick(server, playerUuid, doRestock, doBot, doPop, doFollowUp, preferredTotemSlot);
+                    runServerTick(server, playerUuid, doRestock, doBot, doPop, doFollowUp);
                 } catch (Throwable t) {
                     LOGGER.warn("[CPUC-Practice] Arena tick error", t);
                 } finally {
@@ -408,13 +417,21 @@ public final class PracticeArenaManager {
         nextAutoPopTick = -1L;
         pendingDoublePopTick = -1L;
         dummyHealAtGameTime = -1L;
+        playerWasDead = false;
+        pendingRespawnKitRestore = false;
     }
 
-    private static long computePopDelayTicks(QuickTotemModule.PracticeMode mode, int streak) {
+    public static long computePopDelayTicks(QuickTotemModule.PracticeMode mode, int streak, double speedMultiplier) {
+        double speed = Math.max(0.5, Math.min(2.0, speedMultiplier));
+        long raw;
         if (mode == QuickTotemModule.PracticeMode.ESCALATING) {
-            return QuickTotemModule.escalatingDelayTicks(streak);
+            raw = QuickTotemModule.escalatingDelayTicks(streak);
+        } else if (mode == QuickTotemModule.PracticeMode.DOUBLE_HAND) {
+            raw = ThreadLocalRandom.current().nextLong(DOUBLE_HAND_POP_MIN_TICKS, DOUBLE_HAND_POP_MAX_TICKS + 1L);
+        } else {
+            raw = ThreadLocalRandom.current().nextLong(AUTO_POP_MIN_TICKS, AUTO_POP_MAX_TICKS + 1L);
         }
-        return ThreadLocalRandom.current().nextLong(AUTO_POP_MIN_TICKS, AUTO_POP_MAX_TICKS + 1L);
+        return Math.max(10L, Math.round(raw / speed));
     }
 
     // -------------------------------------------------------------------------
@@ -463,20 +480,20 @@ public final class PracticeArenaManager {
             ));
 
             // Only apply starter/saved kit if inventory is empty OR on explicit reset
-            if (forceRebuild || isHotbarEmpty(player.getInventory())) {
+            if (forceRebuild || isInventoryCompletelyEmpty(player.getInventory())) {
                 equipSavedOrDefaultKit(server, player);
             } else if (autoRestock) {
-                restockPlayerKitInPlace(server, player, lastKnownHotbarTotemSlot, player.getOffhandItem().isEmpty());
+                restockMainInventoryOnly(server, player, player.getOffhandItem().isEmpty());
             }
 
             player.setHealth(player.getMaxHealth());
             player.getFoodData().setFoodLevel(20);
             player.getFoodData().setSaturation(20.0f);
         } else if (autoRestock) {
-            if (isHotbarEmpty(player.getInventory())) {
+            if (isInventoryCompletelyEmpty(player.getInventory())) {
                 equipSavedOrDefaultKit(server, player);
             } else {
-                restockPlayerKitInPlace(server, player, lastKnownHotbarTotemSlot, player.getOffhandItem().isEmpty());
+                restockMainInventoryOnly(server, player, player.getOffhandItem().isEmpty());
             }
         }
 
@@ -511,8 +528,7 @@ public final class PracticeArenaManager {
         boolean doRestock,
         boolean doBot,
         boolean doPop,
-        boolean doFollowUp,
-        int preferredTotemSlot
+        boolean doFollowUp
     ) {
         ServerLevel overworld = server.overworld();
         if (overworld == null) {
@@ -523,8 +539,22 @@ public final class PracticeArenaManager {
             return;
         }
 
+        // Track death -> respawn cleanly so hotbar kit is ONLY restored after you actually die!
+        if (player.isDeadOrDying()) {
+            playerWasDead = true;
+            pendingRespawnKitRestore = true;
+            return;
+        }
+        if (playerWasDead && pendingRespawnKitRestore && player.isAlive()) {
+            playerWasDead = false;
+            pendingRespawnKitRestore = false;
+            if (autoRestock) {
+                equipSavedOrDefaultKit(server, player);
+            }
+        }
+
         if (doRestock && autoRestock) {
-            restockPlayerKitInPlace(server, player, preferredTotemSlot, false);
+            restockMainInventoryOnly(server, player, false);
         }
 
         if (doBot && botMode != BotMode.OFF) {
@@ -650,8 +680,8 @@ public final class PracticeArenaManager {
     // Hotbar-Respecting Auto-Restock & Personal Hotbar Layout Saver
     // -------------------------------------------------------------------------
 
-    private static boolean isHotbarEmpty(Inventory inv) {
-        for (int i = 0; i < 9; i++) {
+    private static boolean isInventoryCompletelyEmpty(Inventory inv) {
+        for (int i = 0; i < 36; i++) {
             if (!inv.getItem(i).isEmpty()) {
                 return false;
             }
@@ -712,15 +742,17 @@ public final class PracticeArenaManager {
     }
 
     /**
-     * Live Auto-Restock that <b>strictly respects your own hotbar layout</b>:
-     * never rearranges or overwrites slots you placed items in. Tops up low stacks in-place,
-     * repairs armor/tools below 50% durability, and keeps spare Totems ready without ever
-     * auto-filling your offhand behind your back!
+     * Live Auto-Restock while the player is alive:
+     * <ul>
+     *   <li><b>NEVER adds or places items into your hotbar (slots 0..8)</b> while you are alive!</li>
+     *   <li>Only refills/stocks spare consumables &amp; Totems inside your main inventory (slots 9..35)
+     *       and repairs worn armor/tools in-place.</li>
+     *   <li>Full hotbar restoration only happens when you die &amp; respawn (or explicit Reset / Kit).</li>
+     * </ul>
      */
-    private void restockPlayerKitInPlace(
+    private void restockMainInventoryOnly(
         MinecraftServer server,
         ServerPlayer player,
-        int preferredHotbarTotemSlot,
         boolean ensureOffhandOnJoin
     ) {
         boolean changed = false;
@@ -733,7 +765,7 @@ public final class PracticeArenaManager {
 
         Inventory inv = player.getInventory();
 
-        // 2. Repair any damaged tools in-place (never move them)
+        // 2. Repair any damaged tools in-place (never add or move items in hotbar 0..8!)
         for (int i = 0; i < 36; i++) {
             ItemStack st = inv.getItem(i);
             if (!st.isEmpty() && st.isDamageableItem() && isBelowHalfDurability(st)) {
@@ -742,26 +774,16 @@ public final class PracticeArenaManager {
             }
         }
 
-        // 3. Top up existing stacks in-place wherever YOU placed them
-        changed |= topUpExistingInPlace(inv, Items.RESPAWN_ANCHOR, 64, 24);
-        changed |= topUpExistingInPlace(inv, Items.GLOWSTONE, 64, 24);
-        changed |= topUpExistingInPlace(inv, Items.OBSIDIAN, 64, 24);
-        changed |= topUpExistingInPlace(inv, Items.END_CRYSTAL, 64, 24);
-        changed |= topUpExistingInPlace(inv, Items.GOLDEN_APPLE, 32, 12);
-        changed |= topUpExistingInPlace(inv, Items.ENDER_PEARL, 16, 6);
+        // 3. Top up or stock consumables STRICTLY inside main inventory slots 9..35
+        changed |= restockSupplyInMainInventoryOnly(inv, Items.RESPAWN_ANCHOR, 64, 24);
+        changed |= restockSupplyInMainInventoryOnly(inv, Items.GLOWSTONE, 64, 24);
+        changed |= restockSupplyInMainInventoryOnly(inv, Items.OBSIDIAN, 64, 24);
+        changed |= restockSupplyInMainInventoryOnly(inv, Items.END_CRYSTAL, 64, 24);
+        changed |= restockSupplyInMainInventoryOnly(inv, Items.GOLDEN_APPLE, 32, 12);
+        changed |= restockSupplyInMainInventoryOnly(inv, Items.ENDER_PEARL, 16, 6);
 
-        // 4. Keep a Totem ready in your hotbar Totem slot (only if that slot is currently empty!)
-        //    so you can chain Offhand Re-Totem & Double-Handing reps seamlessly
-        int hotbarTotems = countItemInRange(inv, Items.TOTEM_OF_UNDYING, 0, 9);
-        if (hotbarTotems == 0 && preferredHotbarTotemSlot >= 0 && preferredHotbarTotemSlot < 9) {
-            if (inv.getItem(preferredHotbarTotemSlot).isEmpty()) {
-                inv.setItem(preferredHotbarTotemSlot, new ItemStack(Items.TOTEM_OF_UNDYING));
-                changed = true;
-            }
-        }
-
-        // 5. Keep >= 10 spare Totems in empty inventory slots (9..35)
-        int spareTotems = countItemInMainInventory(inv, Items.TOTEM_OF_UNDYING);
+        // 4. Keep >= 10 spare Totems strictly in main inventory slots 9..35 (never touches hotbar 0..8!)
+        int spareTotems = countItemInRange(inv, Items.TOTEM_OF_UNDYING, 9, 36);
         if (spareTotems < MIN_SPARE_TOTEMS) {
             for (int slot = 9; slot < 36 && spareTotems < MIN_SPARE_TOTEMS; slot++) {
                 if (inv.getItem(slot).isEmpty()) {
@@ -789,16 +811,27 @@ public final class PracticeArenaManager {
         }
     }
 
-    private static boolean topUpExistingInPlace(Inventory inv, Item item, int targetCount, int lowThreshold) {
+    /**
+     * Ensures the player has at least {@code lowThreshold} of {@code item} across their inventory,
+     * topping up or adding ONLY inside main inventory slots {@code 9..35} (never hotbar {@code 0..8}).
+     */
+    private static boolean restockSupplyInMainInventoryOnly(Inventory inv, Item item, int targetCount, int lowThreshold) {
         int total = countItemInMainInventory(inv, item);
-        if (total == 0 || total >= lowThreshold) {
+        if (total >= lowThreshold) {
             return false;
         }
-        // Top up the first existing stack in-place (prefers hotbar 0..8 first)
-        for (int i = 0; i < 36; i++) {
+        // First top up any existing stack inside main inventory (9..35)
+        for (int i = 9; i < 36; i++) {
             ItemStack st = inv.getItem(i);
             if (st.is(item)) {
                 st.setCount(Math.min(targetCount, st.getMaxStackSize()));
+                return true;
+            }
+        }
+        // Otherwise place a fresh stack in an empty main inventory slot (9..35)
+        for (int i = 9; i < 36; i++) {
+            if (inv.getItem(i).isEmpty()) {
+                inv.setItem(i, new ItemStack(item, Math.min(targetCount, new ItemStack(item).getMaxStackSize())));
                 return true;
             }
         }
@@ -908,16 +941,7 @@ public final class PracticeArenaManager {
             dummyHealAtGameTime = -1L;
         }
 
-        if (botMode == BotMode.STAND) {
-            if (!bot.isNoAi()) {
-                bot.setNoAi(true);
-            }
-            bot.setSprinting(false);
-            bot.getLookControl().setLookAt(player, 35.0f, 35.0f);
-            return;
-        }
-
-        // BotMode.STRAFE: Active realistic PvP strafing, spacing, jumping & knockback!
+        // ALWAYS keep NoAI=false so BOTH Stand and Strafe modes have 100% real knockback, gravity & hit-crystal physics!
         if (bot.isNoAi()) {
             bot.setNoAi(false);
         }
@@ -926,7 +950,14 @@ public final class PracticeArenaManager {
         bot.getNavigation().stop();
         bot.getLookControl().setLookAt(player, 35.0f, 35.0f);
 
-        // Vector from player -> bot
+        if (botMode == BotMode.STAND) {
+            // Stand in place with FULL vanilla physics (gravity + knockback + hit-crystaling!)
+            bot.setSprinting(false);
+            bot.getMoveControl().strafe(0.0f, 0.0f);
+            return;
+        }
+
+        // BotMode.STRAFE: Active realistic PvP strafing, jumping + periodic light sword rush-in taps!
         double dx = bot.getX() - player.getX();
         double dz = bot.getZ() - player.getZ();
         double dist = Math.hypot(dx, dz);
@@ -935,10 +966,22 @@ public final class PracticeArenaManager {
             dz = 1.0;
             dist = 1.0;
         }
-        double rx = dx / dist; // radial unit outward
+        double rx = dx / dist; // radial unit outward from player
         double rz = dz / dist;
 
-        // Flip strafe direction randomly every 1.1s-2.4s OR if nearing a wall
+        // Schedule periodic light rush-in windows (every 3.5-5.5s -> rush in for 1-2 light sword taps)
+        if (botNextRushTick <= 0L) {
+            botNextRushTick = gameTime + ThreadLocalRandom.current().nextLong(70L, 110L);
+        }
+        boolean rushing = gameTime <= botRushUntilTick && botRushHitsLeft > 0;
+        if (!rushing && gameTime >= botNextRushTick) {
+            rushing = true;
+            botRushHitsLeft = ThreadLocalRandom.current().nextInt(1, 3); // 1 or 2 taps
+            botRushUntilTick = gameTime + ThreadLocalRandom.current().nextLong(26L, 38L);
+            botNextRushTick = botRushUntilTick + ThreadLocalRandom.current().nextLong(65L, 110L);
+        }
+
+        // Flip strafe direction randomly every 1.1s-2.4s
         if (gameTime >= botNextStrafeFlipTick) {
             botStrafeDir = ThreadLocalRandom.current().nextBoolean() ? 1 : -1;
             botNextStrafeFlipTick = gameTime + ThreadLocalRandom.current().nextLong(22L, 48L);
@@ -948,16 +991,41 @@ public final class PracticeArenaManager {
         double tx = -rz * botStrafeDir;
         double tz = rx * botStrafeDir;
 
-        // Ideal CPvP duel distance: ~4.2 blocks (backs up if < 3.1, closes in if > 5.4)
-        double radialPush = 0.0;
-        if (dist < 3.1) {
-            radialPush = 0.85;
-        } else if (dist > 5.4) {
-            radialPush = -0.95;
-        }
+        double goalX;
+        double goalZ;
+        double moveSpeed;
 
-        double goalX = bot.getX() + (tx * 2.4) + (rx * radialPush * 2.0);
-        double goalZ = bot.getZ() + (tz * 2.4) + (rz * radialPush * 2.0);
+        if (rushing && player.isAlive() && !player.isCreative() && !player.isSpectator()) {
+            // Rush smoothly toward player with slight strafe angle to land 1-2 realistic knockback taps
+            goalX = player.getX() + tx * 0.65;
+            goalZ = player.getZ() + tz * 0.65;
+            moveSpeed = 1.56;
+
+            // Land light PvP sword tap when within 2.9 blocks & attack cooldown ready
+            if (dist <= 2.95 && (gameTime - botLastAttackTick) >= 13L) {
+                botLastAttackTick = gameTime;
+                botRushHitsLeft--;
+                bot.swing(InteractionHand.MAIN_HAND);
+                // Light 2.5f mobAttack damage (~0.3 hearts through Netherite Prot IV) -> realistic knockback without unfair deaths!
+                if (player.getHealth() > 6.0f) {
+                    player.hurtServer(level, level.damageSources().mobAttack(bot), 2.5f);
+                }
+                if (botRushHitsLeft <= 0) {
+                    botRushUntilTick = 0L; // Immediately peel back out to strafing range!
+                }
+            }
+        } else {
+            // Ideal CPvP duel spacing: ~4.0 blocks (backs up if < 3.0, closes in if > 5.3)
+            double radialPush = 0.0;
+            if (dist < 3.0) {
+                radialPush = 0.90;
+            } else if (dist > 5.3) {
+                radialPush = -0.95;
+            }
+            goalX = bot.getX() + (tx * 2.4) + (rx * radialPush * 2.0);
+            goalZ = bot.getZ() + (tz * 2.4) + (rz * radialPush * 2.0);
+            moveSpeed = 1.48;
+        }
 
         // Bounce strafe direction away from arena walls cleanly
         double softWall = ARENA_HALF_SIZE - 2.6;
@@ -965,19 +1033,18 @@ public final class PracticeArenaManager {
             botStrafeDir = -botStrafeDir;
             tx = -tx;
             tz = -tz;
-            // Pull gently back toward arena center
             goalX = Math.max(-softWall, Math.min(softWall, bot.getX() + tx * 2.2 - Math.signum(bot.getX()) * 0.9));
             goalZ = Math.max(-softWall, Math.min(softWall, bot.getZ() + tz * 2.2 - Math.signum(bot.getZ()) * 0.9));
         }
 
         bot.setSprinting(true);
-        bot.getMoveControl().setWantedPosition(goalX, floorY + 1.0, goalZ, 1.48);
+        bot.getMoveControl().setWantedPosition(goalX, floorY + 1.0, goalZ, moveSpeed);
 
         // Sprint-jump rhythm + hop cleanly over placed anchors/obsidian
         if (bot.onGround()) {
             if (bot.horizontalCollision || gameTime >= botNextJumpTick) {
                 bot.jumpFromGround();
-                botNextJumpTick = gameTime + ThreadLocalRandom.current().nextLong(18L, 36L);
+                botNextJumpTick = gameTime + ThreadLocalRandom.current().nextLong(18L, 34L);
             }
         }
     }
@@ -990,7 +1057,7 @@ public final class PracticeArenaManager {
         husk.snapTo(DUMMY_SPAWN_X, floorY + 1.0, DUMMY_SPAWN_Z, 180.0f, 0.0f);
         husk.setYHeadRot(180.0f);
         husk.setYBodyRot(180.0f);
-        husk.setNoAi(botMode == BotMode.STAND);
+        husk.setNoAi(false); // Always keep physics/knockback active in BOTH Stand & Strafe modes!
         husk.setSilent(true);
         husk.setPersistenceRequired();
         husk.setCustomName(Component.literal(DUMMY_NAME).withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD));
@@ -1001,6 +1068,7 @@ public final class PracticeArenaManager {
         husk.setItemSlot(EquipmentSlot.CHEST, createEnchantedArmor(server, Items.NETHERITE_CHESTPLATE, false));
         husk.setItemSlot(EquipmentSlot.LEGS, createEnchantedArmor(server, Items.NETHERITE_LEGGINGS, true));
         husk.setItemSlot(EquipmentSlot.FEET, createEnchantedArmor(server, Items.NETHERITE_BOOTS, false));
+        husk.setItemSlot(EquipmentSlot.MAINHAND, createEnchantedTool(server, Items.NETHERITE_SWORD, true));
         husk.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
 
         for (EquipmentSlot slot : new EquipmentSlot[]{
@@ -1124,11 +1192,10 @@ public final class PracticeArenaManager {
         if (next && mc != null && mc.hasSingleplayerServer() && mc.getSingleplayerServer() != null && mc.player != null) {
             IntegratedServer server = mc.getSingleplayerServer();
             UUID uuid = mc.player.getUUID();
-            int totemSlot = lastKnownHotbarTotemSlot;
             server.execute(() -> {
                 ServerPlayer player = server.getPlayerList().getPlayer(uuid);
                 if (player != null) {
-                    restockPlayerKitInPlace(server, player, totemSlot, player.getOffhandItem().isEmpty());
+                    restockMainInventoryOnly(server, player, player.getOffhandItem().isEmpty());
                 }
             });
         }

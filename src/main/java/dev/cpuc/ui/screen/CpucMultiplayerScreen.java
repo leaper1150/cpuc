@@ -65,9 +65,9 @@ public final class CpucMultiplayerScreen extends Screen {
     private static final Pattern MULTI_WHITESPACE = Pattern.compile("\\s+");
 
     private enum Tab {
+        FEATURED("Featured PvP"),
         MY_SERVERS("My Servers"),
         FAVORITES("★ Favorites"),
-        FEATURED("Featured PvP"),
         HISTORY("History");
 
         final String label;
@@ -166,8 +166,8 @@ public final class CpucMultiplayerScreen extends Screen {
     private float cascadeElapsed = 0.0f;
     private float caretBlinkTimer = 0.0f;
 
-    // Navigation & selection state
-    private Tab activeTab = Tab.MY_SERVERS;
+    // Navigation & selection state (starts on Featured on first boot, remembers last used tab)
+    private Tab activeTab = Tab.FEATURED;
     private String searchQuery = "";
     private boolean searchInputFocused = false;
     private String selectedKey = null;
@@ -245,6 +245,7 @@ public final class CpucMultiplayerScreen extends Screen {
                 module.seedDefaultServersIfEmpty(this.serverList);
             }
         }
+        restoreLastUsedTab();
         ensureFeaturedDataInitialized();
         rebuildVisibleItems();
         if (selectedKey == null && !currentItems.isEmpty()) {
@@ -2018,12 +2019,52 @@ public final class CpucMultiplayerScreen extends Screen {
     // Server List Actions, Modals & Multi-Threaded Parallel Pinging
     // -------------------------------------------------------------------------
 
+    private void restoreLastUsedTab() {
+        CpucClient client = CpucClient.getInstance();
+        if (client == null || client.profileManager() == null) {
+            activeTab = Tab.FEATURED;
+            return;
+        }
+        String saved = client.profileManager().getState().getMultiplayerLastTab();
+        try {
+            activeTab = Tab.valueOf(saved);
+        } catch (IllegalArgumentException ignored) {
+            activeTab = Tab.FEATURED;
+        }
+    }
+
+    private void persistLastUsedTab(Tab tab) {
+        if (tab == null) {
+            return;
+        }
+        CpucClient client = CpucClient.getInstance();
+        if (client != null && client.profileManager() != null) {
+            client.profileManager().getState().setMultiplayerLastTab(tab.name());
+            try {
+                client.profileManager().saveState();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    public String getActiveTabName() {
+        return activeTab.name();
+    }
+
+    public void selectTabByName(String name) {
+        try {
+            switchTab(Tab.valueOf(name));
+        } catch (IllegalArgumentException ignored) {
+        }
+    }
+
     private void switchTab(Tab next) {
         if (activeTab == next) {
             return;
         }
         playClick(1.20f);
         activeTab = next;
+        persistLastUsedTab(next);
         targetScroll = 0.0f;
         scrollSpring.snapTo(0.0f);
         cascadeElapsed = 0.0f;
@@ -2153,6 +2194,7 @@ public final class CpucMultiplayerScreen extends Screen {
             playClick(1.28f);
             modalMode = ModalMode.NONE;
             activeTab = Tab.MY_SERVERS;
+            persistLastUsedTab(Tab.MY_SERVERS);
             selectedKey = ServerListEnhancerModule.normalizeIp(ip) + "#" + (serverList.size() - 1);
             rebuildVisibleItems();
             pingSingleServer(added, true);

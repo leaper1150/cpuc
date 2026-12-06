@@ -50,7 +50,7 @@ public final class CpucClient implements ClientModInitializer {
     public static final String MOD_ID = "cpuc";
     public static final String CLIENT_NAME = "CPUC";
     public static final String CLIENT_SUBTITLE = "Crystal PvP Utility Client";
-    public static final String VERSION = "1.0.0+26.2";
+    public static final String VERSION = "0.4.0-alpha+26.2";
     public static final Logger LOGGER = LoggerFactory.getLogger(CLIENT_NAME);
 
     private static CpucClient instance;
@@ -225,6 +225,7 @@ public final class CpucClient implements ClientModInitializer {
             if (client.getWindow() != null) {
                 windowManager.applyRawMouseMotion(client.getWindow().handle(), true);
             }
+            applyFirstBootPvpOptionDefaults(client);
         });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
@@ -237,6 +238,31 @@ public final class CpucClient implements ClientModInitializer {
             BlurManager.getInstance().close();
             AssetOverrideManager.getInstance().reloadAssets();
         });
+    }
+
+    /**
+     * Applies clean competitive PvP defaults once on first boot:
+     * Damage Tilt 0%, FOV Effects 20%, View Bobbing OFF.
+     * Persists a one-time flag so any future user overrides in Video/Accessibility settings are respected.
+     */
+    public void applyFirstBootPvpOptionDefaults(Minecraft client) {
+        if (client == null || client.options == null || profileManager == null) {
+            return;
+        }
+        if (profileManager.getState().isPvpOptionsApplied()) {
+            return;
+        }
+        try {
+            client.options.damageTiltStrength().set(0.0);
+            client.options.fovEffectScale().set(0.20);
+            client.options.bobView().set(false);
+            client.options.save();
+            profileManager.getState().setPvpOptionsApplied(true);
+            profileManager.saveState();
+            LOGGER.info("[{}] Applied clean first-boot PvP defaults (Damage Tilt 0%, FOV Effects 20%, View Bobbing OFF)", CLIENT_NAME);
+        } catch (Throwable t) {
+            LOGGER.warn("[{}] Failed to apply first-boot PvP option defaults", CLIENT_NAME, t);
+        }
     }
 
     private void registerHudLayer() {

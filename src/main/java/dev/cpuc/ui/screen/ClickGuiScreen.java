@@ -105,6 +105,7 @@ public final class ClickGuiScreen extends Screen {
     // Keybinds tab state
     private final VisualKeyboardWidget visualKeyboard = new VisualKeyboardWidget();
     private boolean visualKeyboardVisible = true;
+    private boolean trainingGuideExpanded = false;
     private KeybindManager.KeybindEntry listeningEntry = null;
     private List<KeybindManager.VanillaKeyInfo> cachedVanillaKeys = List.of();
     private List<KeybindManager.KeyConflict> cachedConflicts = List.of();
@@ -200,6 +201,10 @@ public final class ClickGuiScreen extends Screen {
         visualKeyboard.clearPickerSearchFocus();
         visualKeyboard.clearHoverState();
         resetScrollAndCascade();
+    }
+
+    public void setTrainingGuideExpanded(boolean expanded) {
+        this.trainingGuideExpanded = expanded;
     }
 
     public void selectKeybindsTab() {
@@ -787,6 +792,8 @@ public final class ClickGuiScreen extends Screen {
             float contentW,
             float headerY,
             float pillH,
+            float guidePillX,
+            float guidePillW,
             float resetPillX,
             float resetPillW,
             int modeBtnCount,
@@ -800,6 +807,9 @@ public final class ClickGuiScreen extends Screen {
             int arenaCols,
             float arenaGridTop,
             float arenaBtnW,
+            float guideTop,
+            float guideH,
+            List<String> guideEntries,
             float tipTop,
             List<String> tipLines,
             float modulesHeaderTop,
@@ -850,6 +860,10 @@ public final class ClickGuiScreen extends Screen {
         float resetPillW = Math.max(54.0f, Math.round(CpucFonts.scaledWidth(CpucFonts.Face.MONO, resetText, pillScale) + 14.0f));
         float resetPillX = contentX + contentW - resetPillW;
 
+        String guideLabel = trainingGuideExpanded ? "Hide Guide" : "? Guide";
+        float guidePillW = Math.max(54.0f, Math.round(CpucFonts.scaledWidth(CpucFonts.Face.MONO, guideLabel, pillScale) + 14.0f));
+        float guidePillX = resetPillX - guidePillW - 6.0f;
+
         float btnGap = 6.0f;
         float btnH = 23.0f;
 
@@ -870,11 +884,31 @@ public final class ClickGuiScreen extends Screen {
         float arenaBtnW = (contentW - btnGap * (arenaCols - 1)) / arenaCols;
         float arenaGridBottom = arenaGridTop + arenaRows * btnH + Math.max(0, arenaRows - 1) * btnGap;
 
+        // Optional collapsible Training Tutorial card
+        float guideTop = arenaGridBottom + 7.0f;
+        float guideH = 0.0f;
+        List<String> guideEntries = List.of();
+        if (trainingGuideExpanded) {
+            guideEntries = List.of(
+                    "1. QUICK ANCHORING: Place Anchor → Charge with Glowstone → Detonate with any other slot. Free-flow ms & wasted-glowstone warning.",
+                    "2. DOUBLE-HANDING: Real Auto-Pop pops your offhand Totem, then fires a rapid 0.25–0.45s 2nd pop — hotkey your hotbar Totem to survive!",
+                    "3. TARGET BOT: Strafe circles, jumps & rushes in for light sword taps like a real player. Stand stays put with full hit-crystal physics.",
+                    "4. AUTO-RESTOCK: Only stocks main inventory (slots 9–35) while alive; your hotbar restores automatically on death or Reset Arena."
+            );
+            float gScale = 0.75f;
+            float gMaxW = Math.max(60.0f, (contentW - 18.0f) / gScale);
+            int totalLines = 0;
+            for (String entry : guideEntries) {
+                totalLines += wrapLines(CpucFonts.Face.UI, entry, gMaxW, 3).size();
+            }
+            guideH = 22.0f + totalLines * 10.0f + guideEntries.size() * 4.0f;
+        }
+
         boolean inArena = PracticeArenaManager.getInstance().isCurrentlyInPracticeWorld(this.minecraft);
         String tipText = inArena
-                ? "PRACTICE ARENA ACTIVE: Auto-Restock keeps your exact hotbar layout. Use Save Kit to lock it in."
+                ? "PRACTICE ARENA ACTIVE: Auto-Restock stocks inventory (9–35) while alive & restores hotbar on death."
                 : "TIP: Click Singleplayer → ⚡ CPvP Practice for the walled Obsidian Arena, Strafing Bot & Real Auto-Pop.";
-        float tipTop = arenaGridBottom + 7.0f;
+        float tipTop = (trainingGuideExpanded ? (guideTop + guideH) : arenaGridBottom) + 7.0f;
         float tipScale = 0.74f;
         List<String> tipLines = wrapLines(CpucFonts.Face.UI, tipText, contentW / tipScale, 2);
         float tipH = Math.max(9.5f, tipLines.size() * 9.5f);
@@ -888,9 +922,10 @@ public final class ClickGuiScreen extends Screen {
         return new TrainingLabLayout(
                 leftX, innerW, pbTwoByTwo, pbCols, pbGap, pbTop, pbCardW, pbCardH,
                 drillTop, drillPanelH, contentX, contentW, headerY, pillH,
-                resetPillX, resetPillW,
+                guidePillX, guidePillW, resetPillX, resetPillW,
                 modeBtnCount, modeCols, modeGridTop, modeBtnW, btnH, btnGap,
                 arenaHeaderY, arenaBtnCount, arenaCols, arenaGridTop, arenaBtnW,
+                guideTop, guideH, guideEntries,
                 tipTop, tipLines, modulesHeaderTop, modulesGridTop
         );
     }
@@ -1207,6 +1242,24 @@ public final class ClickGuiScreen extends Screen {
 
             CornerRadii pillR = CornerRadii.pill(layout.pillH());
             float pillTextY = headerScreenY + (layout.pillH() - CpucFonts.lineHeight() * 0.74f) * 0.5f + 0.5f;
+
+            // [? Guide] / [Hide Guide] tutorial toggle pill
+            boolean hoverGuide = allowHover && UiDraw.isInside(
+                    mouseX, mouseY, layout.guidePillX(), headerScreenY, layout.guidePillW(), layout.pillH()
+            );
+            int guideCol = trainingGuideExpanded ? theme.accentPrimary() : theme.accentSecondary();
+            GlassRenderer.drawRoundedRect(
+                    gui, layout.guidePillX(), headerScreenY, layout.guidePillW(), layout.pillH(), pillR,
+                    ColorMath.withAlphaF(guideCol, (trainingGuideExpanded || hoverGuide) ? 0.24f : 0.12f),
+                    ColorMath.withAlphaF(guideCol, (trainingGuideExpanded || hoverGuide) ? 0.88f : 0.50f),
+                    0.9f
+            );
+            CpucFonts.drawCentered(
+                    gui, CpucFonts.Face.MONO, trainingGuideExpanded ? "Hide Guide" : "? Guide",
+                    layout.guidePillX() + layout.guidePillW() * 0.5f, pillTextY, 0.74f,
+                    (trainingGuideExpanded || hoverGuide) ? theme.textPrimary() : guideCol, false
+            );
+
             boolean hoverReset = allowHover && UiDraw.isInside(
                     mouseX, mouseY, layout.resetPillX(), headerScreenY, layout.resetPillW(), layout.pillH()
             );
@@ -1287,6 +1340,28 @@ public final class ClickGuiScreen extends Screen {
                         arenaLabels[i], null, hovered, arenaActives[i], false,
                         mouseX, mouseY, theme, style
                 );
+            }
+
+            // Collapsible Training Tutorial Card
+            if (trainingGuideExpanded && layout.guideH() > 0.0f) {
+                float gy = bodyY + layout.guideTop() - scroll;
+                GlassRenderer.drawRoundedRect(
+                        gui, layout.contentX(), gy, layout.contentW(), layout.guideH(), CornerRadii.uniform(7.0f),
+                        ColorMath.withAlphaF(0xFF070B14, 0.72f),
+                        ColorMath.withAlphaF(theme.accentPrimary(), 0.36f), 0.9f
+                );
+                CpucFonts.drawKicker(gui, "TRAINING TUTORIAL", layout.contentX() + 9.0f, gy + 7.0f, theme.accentPrimary(), 0.64f);
+                float gScale = 0.75f;
+                float gMaxW = Math.max(60.0f, (layout.contentW() - 18.0f) / gScale);
+                float curGy = gy + 19.0f;
+                for (String entry : layout.guideEntries()) {
+                    List<String> lines = wrapLines(CpucFonts.Face.UI, entry, gMaxW, 3);
+                    for (String line : lines) {
+                        CpucFonts.drawScaled(gui, CpucFonts.Face.UI, line, layout.contentX() + 9.0f, curGy, gScale, theme.textSecondary(), false);
+                        curGy += 10.0f;
+                    }
+                    curGy += 4.0f;
+                }
             }
 
             // Status tip line
@@ -2231,6 +2306,11 @@ public final class ClickGuiScreen extends Screen {
 
             if (button == 0) {
                 float headerScreenY = bodyY + layout.headerY() - scroll;
+                if (UiDraw.isInside(mx, my, layout.guidePillX(), headerScreenY, layout.guidePillW(), layout.pillH())) {
+                    trainingGuideExpanded = !trainingGuideExpanded;
+                    CpucClient.getInstance().playTactileClick(trainingGuideExpanded ? 1.24f : 0.98f);
+                    return true;
+                }
                 if (UiDraw.isInside(mx, my, layout.resetPillX(), headerScreenY, layout.resetPillW(), layout.pillH())) {
                     TrainingStatsStore.getInstance().clearPbs();
                     CpucClient.getInstance().playTactileClick(0.95f);

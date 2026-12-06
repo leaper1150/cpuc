@@ -167,6 +167,15 @@ public final class ProfileManager {
             if (hasBoolean(obj, "borderlessFullscreen")) {
                 state.setBorderlessFullscreen(obj.get("borderlessFullscreen").getAsBoolean());
             }
+            if (hasBoolean(obj, "pvpOptionsApplied")) {
+                state.setPvpOptionsApplied(obj.get("pvpOptionsApplied").getAsBoolean());
+            }
+            if (hasBoolean(obj, "firstBootTutorialDone")) {
+                state.setFirstBootTutorialDone(obj.get("firstBootTutorialDone").getAsBoolean());
+            }
+            if (hasString(obj, "multiplayerLastTab")) {
+                state.setMultiplayerLastTab(obj.get("multiplayerLastTab").getAsString());
+            }
             moduleManager.setCompetitiveSafeMode(state.isCompetitiveSafeMode());
         } catch (JsonParseException ignored) {
             // Keep default state if state.json is corrupted
@@ -182,6 +191,9 @@ public final class ProfileManager {
         obj.addProperty("customTitleScreen", state.isCustomTitleScreen());
         obj.addProperty("tactileUiSounds", state.isTactileUiSounds());
         obj.addProperty("borderlessFullscreen", state.isBorderlessFullscreen());
+        obj.addProperty("pvpOptionsApplied", state.isPvpOptionsApplied());
+        obj.addProperty("firstBootTutorialDone", state.isFirstBootTutorialDone());
+        obj.addProperty("multiplayerLastTab", state.getMultiplayerLastTab());
         writeAtomically(stateFile, PRETTY_GSON.toJson(obj));
     }
 

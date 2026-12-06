@@ -46,8 +46,8 @@ public final class SmoothZoomModule extends Module {
         this.scrollZoom = boolSetting("scroll_zoom", "Scroll Wheel Zoom", "Use the mouse scroll wheel to fine-tune zoom depth while zoomed.", true);
         this.scrollStep = numberSetting("scroll_step", "Scroll Step", "Magnification increment per scroll wheel detent.", 0.5, 0.15, 1.5, 0.05, "x");
         this.resetDepthOnRelease = boolSetting("reset_depth", "Reset Depth On Release", "Return to the default zoom factor each time you zoom in.", true);
-        this.dampenSensitivity = boolSetting("dampen_sensitivity", "Dampen Sensitivity", "Automatically lower mouse sensitivity proportionally to zoom depth.", true);
-        this.cinematicCamera = boolSetting("cinematic_camera", "Cinematic Smoothing", "Enable silky smooth mouse inertia while zoomed.", true);
+        this.dampenSensitivity = boolSetting("dampen_sensitivity", "Dampen Sensitivity", "Automatically lower mouse sensitivity proportionally to zoom depth while holding zoom.", true);
+        this.cinematicCamera = boolSetting("cinematic_camera", "Cinematic Smoothing", "Enable smooth mouse inertia while holding zoom.", false);
         this.smoothness = numberSetting("smoothness", "Spring Stiffness", "Transition snappiness of the damped-spring FOV curve.", 240.0, 80.0, 500.0, 20.0, "");
 
         this.activeTargetDepth = defaultZoom.getFloat();
@@ -135,15 +135,16 @@ public final class SmoothZoomModule extends Module {
     }
 
     public double getSensitivityMultiplier() {
-        if (!isEffectivelyZoomed() || !dampenSensitivity.get()) {
+        // Restore 100% full mouse sensitivity the instant zoom key is released!
+        if (!isZooming() || !dampenSensitivity.get()) {
             return 1.0;
         }
         double factor = Math.max(1.0, zoomSpring.getValue());
-        return ColorMath.clampDouble(1.0 / Math.pow(factor, 0.85), 0.08, 1.0);
+        return ColorMath.clampDouble(1.0 / Math.pow(factor, 0.85), 0.12, 1.0);
     }
 
     public boolean isCinematicSmoothingActive() {
-        return isEffectivelyZoomed() && cinematicCamera.get();
+        return isZooming() && cinematicCamera.get();
     }
 
     public NumberSetting defaultZoom() {

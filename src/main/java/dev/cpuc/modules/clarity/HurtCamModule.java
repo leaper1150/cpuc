@@ -25,7 +25,7 @@ public final class HurtCamModule extends Module {
             "strength",
             "Tilt Multiplier",
             "Multiplier applied to camera damage tilt angle.",
-            0.15, 0.0, 1.0, 0.05, "x"
+            0.0, 0.0, 1.0, 0.05, "x"
         );
     }
 

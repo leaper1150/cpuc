@@ -11,6 +11,7 @@ import net.minecraft.util.SmoothDouble;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -42,6 +43,9 @@ public abstract class MouseHandlerMixin {
     @Shadow
     @Final
     private SmoothDouble smoothTurnY;
+
+    @Unique
+    private boolean cpuc$wasZoomOrFreelookActive = false;
 
     @Inject(method = "onButton", at = @At("HEAD"), cancellable = true)
     private void cpuc$onMouseButton(long window, MouseButtonInfo buttonInfo, int action, CallbackInfo ci) {
@@ -109,10 +113,19 @@ public abstract class MouseHandlerMixin {
         SmoothZoomModule zoom = cpuc.moduleManager().getByClass(SmoothZoomModule.class).orElse(null);
 
         boolean freelookActive = freelook != null && freelook.isOrbiting();
-        boolean zoomActive = zoom != null && zoom.isEffectivelyZoomed();
+        boolean zoomActive = zoom != null && zoom.isZooming();
         if (!freelookActive && !zoomActive) {
+            // Reset smooth camera accumulators cleanly the instant zoom/freelook ends so mouse never stays slow!
+            if (cpuc$wasZoomOrFreelookActive) {
+                cpuc$wasZoomOrFreelookActive = false;
+                if (!minecraft.options.smoothCamera) {
+                    smoothTurnX.reset();
+                    smoothTurnY.reset();
+                }
+            }
             return;
         }
+        cpuc$wasZoomOrFreelookActive = true;
 
         double sensBase = minecraft.options.sensitivity().get() * 0.6 + 0.2;
         double sensCube = sensBase * sensBase * sensBase;
@@ -125,16 +138,20 @@ public abstract class MouseHandlerMixin {
         boolean useCinematic = minecraft.options.smoothCamera || (zoomActive && zoom.isCinematicSmoothingActive());
 
         if (freelookActive) {
+            double rawDx = accumulatedDX;
+            double rawDy = accumulatedDY;
+            accumulatedDX = 0.0;
+            accumulatedDY = 0.0;
             double dx;
             double dy;
             if (useCinematic) {
-                dx = smoothTurnX.getNewDeltaValue(accumulatedDX * sensScale, movementTime * sensScale);
-                dy = smoothTurnY.getNewDeltaValue(accumulatedDY * sensScale, movementTime * sensScale);
+                dx = smoothTurnX.getNewDeltaValue(rawDx * sensScale, movementTime * sensScale);
+                dy = smoothTurnY.getNewDeltaValue(rawDy * sensScale, movementTime * sensScale);
             } else {
                 smoothTurnX.reset();
                 smoothTurnY.reset();
-                dx = accumulatedDX * sensScale;
-                dy = accumulatedDY * sensScale;
+                dx = rawDx * sensScale;
+                dy = rawDy * sensScale;
             }
             if (minecraft.options.invertMouseX().get()) {
                 dx = -dx;
@@ -149,8 +166,12 @@ public abstract class MouseHandlerMixin {
 
         // Smooth Zoom active without Freelook
         if (useCinematic && !minecraft.options.smoothCamera) {
-            double dx = smoothTurnX.getNewDeltaValue(accumulatedDX * sensScale, movementTime * sensScale);
-            double dy = smoothTurnY.getNewDeltaValue(accumulatedDY * sensScale, movementTime * sensScale);
+            double rawDx = accumulatedDX;
+            double rawDy = accumulatedDY;
+            accumulatedDX = 0.0;
+            accumulatedDY = 0.0;
+            double dx = smoothTurnX.getNewDeltaValue(rawDx * sensScale, movementTime * sensScale);
+            double dy = smoothTurnY.getNewDeltaValue(rawDy * sensScale, movementTime * sensScale);
             if (minecraft.options.invertMouseX().get()) {
                 dx = -dx;
             }

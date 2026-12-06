@@ -28,7 +28,6 @@
     "visuals.ext.ItemStackRenderStateAccessor",
     "visuals.ext.LegacyArmorDamageMixin",
     "visuals.ext.LegacyBlockHitMixin",
-    "visuals.ext.NametagMixin",
     "visuals.ext.ThrownItemOpacityMixin",
     "clarity.ClientClockManagerMixin",
     "clarity.FogRendererMixin",

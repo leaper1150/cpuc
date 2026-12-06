@@ -238,4 +238,25 @@ final class TrainingSuiteTest {
         assertTrue(mm.getByClass(QuickAnchorModule.class).isPresent());
         assertTrue(mm.getByClass(QuickTotemModule.class).isPresent());
     }
+
+    // -------------------------------------------------------------------------
+    // 6. Rapid Double-Handing Speed Scaling & Vanilla Key Friendly Names
+    // -------------------------------------------------------------------------
+
+    @Test
+    void doubleHandingPopCadenceIsFasterAndScalesWithSpeed() {
+        long sumNormal = 0L;
+        long sumDoubleHand = 0L;
+        long sumFastDoubleHand = 0L;
+        for (int i = 0; i < 40; i++) {
+            sumNormal += PracticeArenaManager.computePopDelayTicks(QuickTotemModule.PracticeMode.OFFHAND_RETOTEM, 0, 1.0);
+            sumDoubleHand += PracticeArenaManager.computePopDelayTicks(QuickTotemModule.PracticeMode.DOUBLE_HAND, 0, 1.0);
+            sumFastDoubleHand += PracticeArenaManager.computePopDelayTicks(QuickTotemModule.PracticeMode.DOUBLE_HAND, 0, 2.0);
+        }
+        assertTrue(sumDoubleHand < sumNormal, "Double-Handing cadence should be faster than regular Offhand Re-Totem");
+        assertTrue(sumFastDoubleHand < sumDoubleHand, "2.0x Pop Speed should accelerate Double-Handing further");
+
+        assertEquals("Hotbar Slot 9", KeybindManager.friendlyVanillaName("key.hotbar.9"));
+        assertEquals("Swap Offhand", KeybindManager.friendlyVanillaName("key.swapOffhand"));
+    }
 }

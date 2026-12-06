@@ -11,6 +11,7 @@ import dev.cpuc.core.module.Category;
 import dev.cpuc.core.module.HudModule;
 import dev.cpuc.core.module.KeybindSetting;
 import dev.cpuc.core.module.ModeSetting;
+import dev.cpuc.core.module.NumberSetting;
 import dev.cpuc.core.theme.ColorMath;
 import dev.cpuc.core.theme.Theme;
 import dev.cpuc.engine.anim.SpringFloat;
@@ -89,6 +90,7 @@ public final class QuickTotemModule extends HudModule {
     private final LongSupplier nanoClock;
 
     private final ModeSetting<PracticeMode> practiceMode;
+    private final NumberSetting popSpeed;
     private final BoolSetting doublePopFollowUp;
     private final BoolSetting soundCue;
     private final BoolSetting edgeFlash;
@@ -157,10 +159,16 @@ public final class QuickTotemModule extends HudModule {
             "Offhand Re-Totem (F/inv swap), Double-Handing (hotkey to hotbar Totem), or Escalating Speed.",
             PracticeMode.OFFHAND_RETOTEM
         );
+        this.popSpeed = numberSetting(
+            "pop_speed",
+            "Pop Speed",
+            "Speed multiplier for Auto-Pop & Double-Handing cadence (1.0x default, 2.0x rapid sweat).",
+            1.0, 0.5, 2.0, 0.1, "x"
+        );
         this.doublePopFollowUp = boolSetting(
             "double_pop_followup",
             "Double-Pop Follow-Up",
-            "In Double-Handing mode inside Practice World, fire a rapid 2nd pop 0.6s after the first to test real survival.",
+            "In Double-Handing mode inside Practice World, fire a rapid 2nd pop 0.25–0.45s after the first.",
             true
         );
         this.soundCue = boolSetting("sound_cue", "Sound Cues", "Play crisp chimes on alert, double-hand, and re-totem completion.", true);
@@ -271,6 +279,14 @@ public final class QuickTotemModule extends HudModule {
 
     public boolean isDoublePopFollowUp() {
         return doublePopFollowUp.isEnabled();
+    }
+
+    public double getPopSpeedMultiplier() {
+        return Math.max(0.5, Math.min(2.0, popSpeed.getDouble()));
+    }
+
+    public NumberSetting popSpeedSetting() {
+        return popSpeed;
     }
 
     /**
