@@ -20,6 +20,13 @@ repositories {
         name = 'Lenni0451'
         url = 'https://maven.lenni0451.net/releases'
     }
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content {
+            includeGroup 'maven.modrinth'
+        }
+    }
 }
 
 dependencies {
@@ -35,6 +42,15 @@ dependencies {
     include("net.raphimc:MinecraftAuth:${project.minecraft_auth_version}") {
         exclude group: 'com.google.code.gson', module: 'gson'
         exclude group: 'org.slf4j', module: 'slf4j-api'
+    }
+
+    // Sodium rendering engine (PolyForm Shield 1.0.0 — unmodified Fabric Jar-in-Jar;
+    // full license & notices preserved in THIRD_PARTY_LICENSES.md and LICENSES/SODIUM_LICENSE.md)
+    runtimeOnly("maven.modrinth:sodium:${project.sodium_version}") {
+        transitive = false
+    }
+    include("maven.modrinth:sodium:${project.sodium_version}") {
+        transitive = false
     }
 
     // Unit testing
@@ -89,6 +105,9 @@ tasks.named('test', Test) {
 
 jar {
     from("THIRD_PARTY_LICENSES.md")
+    from("LICENSES") {
+        into("LICENSES")
+    }
     from("LICENSE") {
         rename { "${it}_${project.base.archivesName.get()}" }
     }

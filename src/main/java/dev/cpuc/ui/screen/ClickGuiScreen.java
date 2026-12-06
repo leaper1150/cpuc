@@ -860,8 +860,8 @@ public final class ClickGuiScreen extends Screen {
         float resetPillW = Math.max(54.0f, Math.round(CpucFonts.scaledWidth(CpucFonts.Face.MONO, resetText, pillScale) + 14.0f));
         float resetPillX = contentX + contentW - resetPillW;
 
-        String guideLabel = trainingGuideExpanded ? "Hide Guide" : "? Guide";
-        float guidePillW = Math.max(54.0f, Math.round(CpucFonts.scaledWidth(CpucFonts.Face.MONO, guideLabel, pillScale) + 14.0f));
+        String guideLabel = trainingGuideExpanded ? "Hide Guide" : "? How to Train";
+        float guidePillW = Math.max(66.0f, Math.round(CpucFonts.scaledWidth(CpucFonts.Face.MONO, guideLabel, pillScale) + 14.0f));
         float guidePillX = resetPillX - guidePillW - 6.0f;
 
         float btnGap = 6.0f;
@@ -884,24 +884,26 @@ public final class ClickGuiScreen extends Screen {
         float arenaBtnW = (contentW - btnGap * (arenaCols - 1)) / arenaCols;
         float arenaGridBottom = arenaGridTop + arenaRows * btnH + Math.max(0, arenaRows - 1) * btnGap;
 
-        // Optional collapsible Training Tutorial card
-        float guideTop = arenaGridBottom + 7.0f;
+        // Optional roomy, player-friendly Training Guide cards
+        float guideTop = arenaGridBottom + 9.0f;
         float guideH = 0.0f;
         List<String> guideEntries = List.of();
         if (trainingGuideExpanded) {
             guideEntries = List.of(
-                    "1. QUICK ANCHORING: Place Anchor → Charge with Glowstone → Detonate with any other slot. Free-flow ms & wasted-glowstone warning.",
-                    "2. DOUBLE-HANDING: Real Auto-Pop pops your offhand Totem, then fires a rapid 0.25–0.45s 2nd pop — hotkey your hotbar Totem to survive!",
-                    "3. TARGET BOT: Strafe circles, jumps & rushes in for light sword taps like a real player. Stand stays put with full hit-crystal physics.",
-                    "4. AUTO-RESTOCK: Only stocks main inventory (slots 9–35) while alive; your hotbar restores automatically on death or Reset Arena."
+                    "QUICK ANCHORING|Place an Anchor, charge it with Glowstone, then switch to any other slot to detonate. CPUC times each anchor automatically and alerts you if you double-click Glowstone.",
+                    "DOUBLE-HANDING & RE-TOTEM|In Practice Arena, Auto-Pop pops your offhand Totem. In Double-Hand mode, a fast 2nd pop hits 0.25–0.45s later — hotkey your hotbar Totem immediately to survive! Adjust speed with the Pop Speed slider in Quick Toteming.",
+                    "TARGET BOT & AUTO-RESTOCK|Strafe circles, jumps & rushes in with a sword like a real opponent; Stand stays in place with full hit-crystal physics. Auto-Restock refills your main inventory while alive and restores your hotbar on death."
             );
-            float gScale = 0.75f;
-            float gMaxW = Math.max(60.0f, (contentW - 18.0f) / gScale);
-            int totalLines = 0;
+            float gScale = 0.83f;
+            float gMaxW = Math.max(80.0f, (contentW - 24.0f) / gScale);
+            float totalCardH = 22.0f;
             for (String entry : guideEntries) {
-                totalLines += wrapLines(CpucFonts.Face.UI, entry, gMaxW, 3).size();
+                int sep = entry.indexOf('|');
+                String body = sep >= 0 ? entry.substring(sep + 1) : entry;
+                int lines = wrapLines(CpucFonts.Face.UI, body, gMaxW, 4).size();
+                totalCardH += (18.0f + lines * 11.2f + 10.0f) + 6.0f;
             }
-            guideH = 22.0f + totalLines * 10.0f + guideEntries.size() * 4.0f;
+            guideH = totalCardH + 4.0f;
         }
 
         boolean inArena = PracticeArenaManager.getInstance().isCurrentlyInPracticeWorld(this.minecraft);
@@ -1255,7 +1257,7 @@ public final class ClickGuiScreen extends Screen {
                     0.9f
             );
             CpucFonts.drawCentered(
-                    gui, CpucFonts.Face.MONO, trainingGuideExpanded ? "Hide Guide" : "? Guide",
+                    gui, CpucFonts.Face.MONO, trainingGuideExpanded ? "Hide Guide" : "? How to Train",
                     layout.guidePillX() + layout.guidePillW() * 0.5f, pillTextY, 0.74f,
                     (trainingGuideExpanded || hoverGuide) ? theme.textPrimary() : guideCol, false
             );
@@ -1342,25 +1344,48 @@ public final class ClickGuiScreen extends Screen {
                 );
             }
 
-            // Collapsible Training Tutorial Card
+            // Collapsible Player-Friendly Training Guide Cards
             if (trainingGuideExpanded && layout.guideH() > 0.0f) {
                 float gy = bodyY + layout.guideTop() - scroll;
                 GlassRenderer.drawRoundedRect(
-                        gui, layout.contentX(), gy, layout.contentW(), layout.guideH(), CornerRadii.uniform(7.0f),
-                        ColorMath.withAlphaF(0xFF070B14, 0.72f),
-                        ColorMath.withAlphaF(theme.accentPrimary(), 0.36f), 0.9f
+                        gui, layout.contentX(), gy, layout.contentW(), layout.guideH(), CornerRadii.uniform(8.0f),
+                        ColorMath.withAlphaF(0xFF060A13, 0.78f),
+                        ColorMath.withAlphaF(theme.accentPrimary(), 0.34f), 0.95f
                 );
-                CpucFonts.drawKicker(gui, "TRAINING TUTORIAL", layout.contentX() + 9.0f, gy + 7.0f, theme.accentPrimary(), 0.64f);
-                float gScale = 0.75f;
-                float gMaxW = Math.max(60.0f, (layout.contentW() - 18.0f) / gScale);
-                float curGy = gy + 19.0f;
-                for (String entry : layout.guideEntries()) {
-                    List<String> lines = wrapLines(CpucFonts.Face.UI, entry, gMaxW, 3);
+                CpucFonts.drawKicker(gui, "HOW TO TRAIN", layout.contentX() + 10.0f, gy + 8.0f, theme.accentPrimary(), 0.68f);
+                float gScale = 0.83f;
+                float innerPad = 8.0f;
+                float subW = Math.max(80.0f, layout.contentW() - innerPad * 2.0f);
+                float gMaxW = Math.max(80.0f, (subW - 16.0f) / gScale);
+                float curGy = gy + 22.0f;
+                int[] subAccents = {UiDraw.COLOR_AMBER, UiDraw.COLOR_CRIMSON, UiDraw.COLOR_EMERALD};
+                for (int gi = 0; gi < layout.guideEntries().size(); gi++) {
+                    String entry = layout.guideEntries().get(gi);
+                    int sep = entry.indexOf('|');
+                    String heading = sep >= 0 ? entry.substring(0, sep) : "GUIDE";
+                    String body = sep >= 0 ? entry.substring(sep + 1) : entry;
+                    List<String> lines = wrapLines(CpucFonts.Face.UI, body, gMaxW, 4);
+                    float subH = 18.0f + lines.size() * 11.2f + 10.0f;
+                    int acc = subAccents[gi % subAccents.length];
+
+                    GlassRenderer.drawRoundedRect(
+                            gui, layout.contentX() + innerPad, curGy, subW, subH, CornerRadii.uniform(6.5f),
+                            ColorMath.withAlphaF(0xFF0B1220, 0.86f),
+                            ColorMath.withAlphaF(acc, 0.30f), 0.85f
+                    );
+                    GlassRenderer.drawRoundedRect(
+                            gui, layout.contentX() + innerPad + 3.0f, curGy + 5.0f, 2.2f, subH - 10.0f, 1.1f,
+                            ColorMath.withAlphaF(acc, 0.90f)
+                    );
+                    CpucFonts.drawScaled(gui, CpucFonts.Face.MONO, heading,
+                            layout.contentX() + innerPad + 11.0f, curGy + 6.5f, 0.74f, acc, false);
+                    float ly = curGy + 19.5f;
                     for (String line : lines) {
-                        CpucFonts.drawScaled(gui, CpucFonts.Face.UI, line, layout.contentX() + 9.0f, curGy, gScale, theme.textSecondary(), false);
-                        curGy += 10.0f;
+                        CpucFonts.drawScaled(gui, CpucFonts.Face.UI, line,
+                                layout.contentX() + innerPad + 11.0f, ly, gScale, theme.textPrimary(), false);
+                        ly += 11.2f;
                     }
-                    curGy += 4.0f;
+                    curGy += subH + 6.0f;
                 }
             }
 

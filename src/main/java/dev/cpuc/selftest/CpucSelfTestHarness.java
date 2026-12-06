@@ -38,6 +38,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
@@ -176,11 +177,17 @@ public final class CpucSelfTestHarness {
                             String.format("damageTilt=%.2f fovEffect=%.2f bobView=%s hurtCam=%.2f",
                                 tilt, fovEff, bob, hc != null ? hc.getStrength() : -1f));
 
-                        // 2. Verify TierTagger & EnhancedNametags removed
+                        // 2. Verify TierTagger & EnhancedNametags removed + bundled Sodium loaded
                         boolean tierGone = CpucClient.getInstance().moduleManager().getById("tier_tagger").isEmpty();
                         boolean nametagGone = CpucClient.getInstance().moduleManager().getById("enhanced_nametags").isEmpty();
                         recordCheck("removed_tiers_and_nametags", tierGone && nametagGone,
                             "tier_tagger_absent=" + tierGone + ", enhanced_nametags_absent=" + nametagGone);
+
+                        boolean sodiumLoaded = FabricLoader.getInstance().isModLoaded("sodium");
+                        String sodiumVer = FabricLoader.getInstance().getModContainer("sodium")
+                            .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("missing");
+                        recordCheck("bundled_sodium_loaded", sodiumLoaded,
+                            "sodiumLoaded=" + sodiumLoaded + ", version=" + sodiumVer);
 
                         // 3. Open First-Boot Tutorial overlay for visual capture
                         if (mc.gui.screen() instanceof CpucTitleScreen title) {

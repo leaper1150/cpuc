@@ -1,21 +1,31 @@
-MIT License
+All Rights Reserved — Personal Gameplay & Modpack Link License
 
-Copyright (c) 2026 CPUC Contributors
+Copyright (c) 2026 Leaper1150 (https://github.com/leaper1150/cpuc)
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. GRANT OF PERSONAL GAMEPLAY LICENSE
+You are granted a limited, revocable, non-exclusive, non-transferable, royalty-free license to download, install, and run unmodified official releases of CPUC ("the Software") solely for personal, non-commercial Minecraft gameplay.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. MODPACK PERMISSION (LINK-ONLY WITH CREDIT)
+You may include official, unmodified releases of the Software in non-commercial modpacks distributed through official platforms (such as Modrinth, CurseForge, or Prism Launcher exports) ONLY IF:
+  (a) The modpack references or downloads the official release directly from https://github.com/leaper1150/cpuc (no re-hosting or mirroring of the JAR file on third-party sites or direct downloads),
+  (b) Clear attribution is given to "Leaper1150" with a link to https://github.com/leaper1150/cpuc, and
+  (c) No modifications are made to the Software.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+3. STRICT RESTRICTIONS (NO REDISTRIBUTION OR MODIFICATION)
+Except as expressly permitted above or with prior written permission from Leaper1150, you may NOT:
+  - Redistribute, re-upload, mirror, bundle into another client, or share copies of the Software or its compiled JAR files;
+  - Distribute modified versions, derivative works, or forks of the Software (viewing source on GitHub is subject to GitHub's Terms of Service, which do not grant redistribution rights);
+  - Sell, monetize, sublicense, rent, or use the Software for any commercial purpose;
+  - Remove or obscure any copyright, trademark, or license notices.
+
+4. THIRD-PARTY & BUNDLED SOFTWARE CARVE-OUT
+This license applies ONLY to original code, shaders, designs, and assets created for CPUC. It does NOT apply to, modify, restrict, or sublicense any third-party or bundled components, each of which remains governed strictly by its own license (see THIRD_PARTY_LICENSES.md and LICENSES/):
+  - Sodium — PolyForm Shield License 1.0.0 (https://polyformproject.org/licenses/shield/1.0.0)
+  - RaphiMC MinecraftAuth — Apache License 2.0
+  - Fabric Loader & Fabric API — Apache License 2.0
+  - Space Grotesk, Inter, and JetBrains Mono fonts — SIL Open Font License 1.1
+
+5. DISCLAIMER OF WARRANTY & LIMITATION OF LIABILITY
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
