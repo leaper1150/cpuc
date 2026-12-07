@@ -24,7 +24,7 @@ public final class LegacyVisualsModule extends Module {
         super(
             "legacy_visuals",
             "Legacy Visuals",
-            "Optional 1.7 PvP aesthetics: classic sword block-hit tilt animation and old-school armor damage red tint.",
+            "1.7-style visuals like classic sword block-hit tilt and red armor damage tint.",
             Category.ANIMATIONS,
             false
         );

@@ -41,7 +41,7 @@ public final class InventoryPreviewHudModule extends HudModule {
         super(
             "inventory_preview",
             "Inventory Preview",
-            "Live translucent 9x3 frosted-glass inventory grid showing shulkers, spare totems, pearls, and armor.",
+            "Shows your 9x3 inventory on screen so you can see spare totems, pearls, and shulkers.",
             Category.HUD,
             false,
             false,

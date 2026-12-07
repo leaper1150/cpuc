@@ -81,7 +81,7 @@ public final class ShulkerPreviewSlotLockModule extends Module {
         super(
             ID,
             "Shulker Preview & Slot Lock",
-            "Frosted-glass 9x3 Shulker Box hover preview and hotbar slot locking to prevent accidental Q-drops.",
+            "Hover over a Shulker Box to preview what's inside, plus lock hotbar slots so you don't accidentally press Q.",
             Category.CHAT_QOL,
             true
         );
@@ -91,7 +91,7 @@ public final class ShulkerPreviewSlotLockModule extends Module {
         this.shulkerPreviewEnabled = boolSetting(
             "shulker_preview_enabled",
             "Shulker Box Preview",
-            "Render a frosted-glass 9x3 item grid preview beside the tooltip when hovering a Shulker Box.",
+            "Show a 9x3 preview of what's inside a Shulker Box when you hover over it.",
             true
         );
         this.showShulkerHeader = boolSetting(

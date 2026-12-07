@@ -32,7 +32,7 @@ public final class ViewmodelModule extends Module {
         super(
             ID,
             "Viewmodel",
-            "Independent mainhand and offhand X/Y/Z offsets, scale, swing speed, and no-equip-reset for clean Crystal PvP visibility.",
+            "Move or scale your mainhand and offhand items, change swing speed, and stop equip bobbing.",
             Category.ANIMATIONS,
             true
         );

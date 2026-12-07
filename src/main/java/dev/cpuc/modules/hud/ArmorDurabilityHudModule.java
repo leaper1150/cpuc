@@ -73,7 +73,7 @@ public final class ArmorDurabilityHudModule extends HudModule {
         super(
             "armor_durability",
             "Armor Durability",
-            "Displays worn armor icons, tabular durability readouts, and pulsing low-durability warning rim.",
+            "Shows your worn armor durability and warns you when a piece gets low.",
             Category.HUD,
             true,
             false,

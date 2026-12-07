@@ -71,7 +71,7 @@ public final class ScoreboardBossbarModule extends HudModule {
         super(
             "scoreboard_bossbar",
             "Scoreboard & Bossbar",
-            "Draggable frosted-glass sidebar scoreboard with optional red-number hiding and sleek frosted-glass bossbar pills.",
+            "Draggable sidebar scoreboard (with optional red number hiding) and cleaner bossbars.",
             Category.HUD,
             true,
             false,
@@ -86,8 +86,8 @@ public final class ScoreboardBossbarModule extends HudModule {
 
         this.scoreboardVisible = boolSetting("scoreboard_visible", "Show Scoreboard", "Toggle sidebar scoreboard visibility (also wired to Scoreboard Toggle keybind).", true);
         this.hideRedNumbers = boolSetting("hide_red_numbers", "Hide Red Numbers", "Strip vanilla red score integers from the right side of the sidebar.", true);
-        this.restyleScoreboard = boolSetting("restyle_scoreboard", "Restyle Scoreboard", "Render scoreboard inside a draggable frosted-glass panel (vanilla fallback when off).", true);
-        this.restyleBossBar = boolSetting("restyle_bossbar", "Restyle Bossbar", "Render active boss events in sleek frosted-glass pills with gradient progress bars.", true);
+        this.restyleScoreboard = boolSetting("restyle_scoreboard", "Restyle Scoreboard", "Draw the scoreboard in a draggable custom box (uses vanilla when off).", true);
+        this.restyleBossBar = boolSetting("restyle_bossbar", "Restyle Bossbar", "Draw active bossbars in a cleaner custom bar.", true);
         this.bossThemeGradient = boolSetting("boss_theme_gradient", "Theme Gradient Bar", "Use active CPUC theme gradient for bossbar fill instead of vanilla boss colors.", true);
         this.maxBossBars = numberSetting("max_bossbars", "Max Bossbars", "Maximum number of stacked bossbar pills rendered simultaneously.", 3.0, 1.0, 5.0, 1.0, "");
     }

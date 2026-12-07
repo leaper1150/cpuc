@@ -16,7 +16,7 @@ public final class HurtCamModule extends Module {
         super(
             "hurt_cam",
             "Hurt Cam",
-            "Smoothly scales first-person damage camera tilt (0.0 disables hurt cam, 1.0 is vanilla).",
+            "Controls screen shake when you take damage (0.0 turns it off, 1.0 is vanilla).",
             Category.CLARITY,
             true
         );

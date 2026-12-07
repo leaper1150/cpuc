@@ -56,7 +56,7 @@ public final class PackDisplayHudModule extends HudModule {
         super(
             "pack_display",
             "Pack Display",
-            "Compact frosted-glass pill displaying your highest-priority active resource pack and icon.",
+            "Shows your top active resource pack name and icon.",
             Category.HUD,
             false,
             false,
@@ -69,7 +69,7 @@ public final class PackDisplayHudModule extends HudModule {
             136.0f, PILL_HEIGHT
         );
 
-        this.showIcon = boolSetting("show_icon", "Show Pack Icon", "Render pack.png thumbnail or sleek crystal emblem.", true);
+        this.showIcon = boolSetting("show_icon", "Show Pack Icon", "Show the pack.png icon next to the pack name.", true);
         this.showPackCount = boolSetting("show_pack_count", "Show Extra Count", "Append a +N badge when multiple custom packs are stacked.", false);
         this.stripFormatting = boolSetting("strip_formatting", "Clean Name", "Strip legacy § color codes and file extensions from pack name.", true);
     }
@@ -86,7 +86,7 @@ public final class PackDisplayHudModule extends HudModule {
         int extraPacks;
         boolean renderPackTexture;
         if (previewMode && cachedCustomPackCount == 0) {
-            displayTitle = "Prismatic 16x";
+            displayTitle = "Default Pack";
             extraPacks = 1;
             renderPackTexture = false;
         } else {

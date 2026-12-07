@@ -50,7 +50,7 @@ public final class KeystrokesCpsHudModule extends HudModule {
         super(
             "keystrokes_cps",
             "Keystrokes & CPS",
-            "Frosted glass WASD, LMB/RMB with rolling CPS counters, and Spacebar with spring press-ripple glow.",
+            "WASD, LMB/RMB with CPS counters, and Spacebar overlay.",
             Category.HUD,
             true,
             false,
@@ -66,7 +66,7 @@ public final class KeystrokesCpsHudModule extends HudModule {
         this.showMouseButtons = boolSetting("show_mouse_buttons", "Show LMB / RMB", "Render mouse button keycaps.", true);
         this.showSpacebar = boolSetting("show_spacebar", "Show Spacebar", "Render jump bar below keys.", true);
         this.showCps = boolSetting("show_cps", "Show CPS", "Display live LMB and RMB clicks-per-second readouts.", true);
-        this.prismaticRipple = boolSetting("prismatic_ripple", "Prismatic Ripple", "Render expanding gradient press-ripple glow inside active keys.", true);
+        this.prismaticRipple = boolSetting("prismatic_ripple", "Key Press Glow", "Show a glow effect inside keys when you press them.", true);
     }
 
     @Override

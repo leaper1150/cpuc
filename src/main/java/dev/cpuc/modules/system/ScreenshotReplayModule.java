@@ -53,8 +53,8 @@ public final class ScreenshotReplayModule extends Module {
     private static volatile ScreenshotReplayModule instance;
 
     public final BoolSetting showGlassToast = boolSetting(
-        "show_glass_toast", "Frosted Screenshot Toast",
-        "Show a Prismatic Precision floating toast with Copy, Open, and Folder buttons on screenshot capture.",
+        "show_glass_toast", "Screenshot Popup",
+        "Show a screenshot popup with Copy, Open, and Folder buttons when you take a screenshot.",
         true
     );
     public final BoolSetting autoCopyToClipboard = boolSetting(
@@ -95,7 +95,7 @@ public final class ScreenshotReplayModule extends Module {
         super(
             ID,
             "Screenshot & Replay Manager",
-            "Frosted-glass screenshot toast with Wayland/X11 clipboard copy, quick Open/Folder actions, and ReplayMod/Flashback detection.",
+            "Screenshot popup with clipboard copy, Open/Folder buttons, and ReplayMod/Flashback detection.",
             Category.SYSTEM,
             true
         );

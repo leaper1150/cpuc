@@ -58,8 +58,8 @@ public final class TelemetryPillsHudModule extends HudModule {
     public TelemetryPillsHudModule() {
         super(
             "telemetry_pills",
-            "Telemetry Pills",
-            "Modular frosted-glass telemetry bar for FPS, Ping, CPS, Server IP, and real-time clock.",
+            "Stats Bar",
+            "Shows FPS, ping, CPS, server IP, and clock.",
             Category.HUD,
             false,
             false,

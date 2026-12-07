@@ -117,11 +117,11 @@ public final class CpucLoadingRenderer {
         boolean reloadDone = reload != null && reload.isDone();
         if (areCustomResourcesReady(mc, reloadDone, isFadeIn)) {
             try {
-                String kicker = isFadeIn ? "CPUC // RELOADING ASSETS" : "CPUC // INITIALIZING";
-                String headline = reloadDone ? "Ready" : (isFadeIn ? "Reloading Resources" : "Loading Resources");
+                String kicker = isFadeIn ? "CPUC // RELOADING" : "CPUC // LOADING";
+                String headline = reloadDone ? "Ready" : (isFadeIn ? "Reloading Resources" : "Loading Minecraft");
                 String stage = reloadDone
-                        ? "Prismatic engine synchronized"
-                        : (isFadeIn ? "Refreshing shaders, textures & fonts..." : "Compiling shaders, atlases & fonts...");
+                        ? "Done loading"
+                        : (isFadeIn ? "Reloading textures, shaders & fonts..." : "Loading textures, shaders & fonts...");
                 StatusSpec spec = new StatusSpec(
                         kicker,
                         headline,

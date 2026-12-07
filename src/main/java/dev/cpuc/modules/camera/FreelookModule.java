@@ -49,7 +49,7 @@ public final class FreelookModule extends Module {
         super(
             ID,
             "Freelook",
-            "Smooth 360-degree decoupled camera orbit without turning your character. Automatically disabled in Competitive Safe Mode.",
+            "Look around in 360 without turning your player. Auto-disabled in Safe Mode.",
             Category.CAMERA,
             false,
             true,

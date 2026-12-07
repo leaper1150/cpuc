@@ -158,7 +158,7 @@ public final class TrainingArenaCommand {
         }
         boolean enabled = PracticeArenaManager.getInstance().toggleAutoRestock(source.getClient());
         sendInfo(source, enabled
-            ? "Auto-Restock: ON (refills your chosen hotbar slots in-place + spare Totems)."
+            ? "Auto-Restock: ON (keeps your inventory stocked while alive, refills your hotbar when you die)."
             : "Auto-Restock: OFF.");
         return 1;
     }

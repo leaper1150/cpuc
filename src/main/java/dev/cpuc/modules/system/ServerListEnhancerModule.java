@@ -86,7 +86,7 @@ public final class ServerListEnhancerModule extends Module {
 
     public final BoolSetting customMultiplayerScreen = boolSetting(
         "custom_multiplayer_screen", "Custom Multiplayer Screen",
-        "Use CPUC's full frosted-glass Multiplayer screen instead of vanilla.",
+        "Use CPUC's custom Multiplayer screen instead of vanilla.",
         true
     );
     public final BoolSetting seedFeaturedServers = boolSetting(
@@ -95,7 +95,7 @@ public final class ServerListEnhancerModule extends Module {
         true
     );
     public final BoolSetting showFilterBar = boolSetting(
-        "show_filter_bar", "Frosted Filter Bar",
+        "show_filter_bar", "Filter Bar",
         "Legacy toggle kept for profile compatibility (superseded by Custom Multiplayer Screen).",
         true
     );

@@ -138,7 +138,7 @@ public final class QuickTotemModule extends HudModule {
         super(
             ID,
             "Quick Toteming",
-            "Real Auto-Pop Re-Totem & Double-Handing (hotbar Totem) trainer with escalating speed, grades & live fight stopwatch.",
+            "Offhand Re-Totem, Double-Handing (hotbar totem), and Escalating speed trainer + live fight stopwatch.",
             Category.TRAINING,
             true,
             false,
@@ -414,7 +414,7 @@ public final class QuickTotemModule extends HudModule {
             flashEdgeSpring.setTarget(0.0f);
             if (currentStreak > 0) {
                 currentStreak = 0;
-                lastNoticeText = "TOO SLOW — STREAK RESET";
+                lastNoticeText = "TOO SLOW - STREAK RESET";
                 lastNoticeNanos = nowNanos;
                 if (soundCue.isEnabled()) {
                     TrainingRenderSupport.playCue(TrainingRenderSupport.CueSound.MISTAKE_BASS);

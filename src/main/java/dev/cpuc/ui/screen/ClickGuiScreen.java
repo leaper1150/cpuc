@@ -890,10 +890,10 @@ public final class ClickGuiScreen extends Screen {
         List<String> guideEntries = List.of();
         if (trainingGuideExpanded) {
             guideEntries = List.of(
-                    "QUICK ANCHORING|Place an Anchor, charge it with Glowstone, then switch to any other slot to detonate. CPUC times each anchor automatically and alerts you if you double-click Glowstone.",
-                    "OFFHAND RE-TOTEM|Pops your offhand Totem and times how fast you put a fresh Totem back into your offhand (via hotbar F-swap or inventory hover + F).",
-                    "DOUBLE-HANDING|Separate from off-handing! Keeps your offhand armed between reps and fires a rapid 2-pop burst (2nd pop 0.25–0.45s later) — hotkey to a 2nd Totem in your hotbar (mainhand) to survive!",
-                    "TARGET BOT & AUTO-RESTOCK|Strafe circles, jumps & rushes in with a sword like a real opponent; Stand stays in place with full hit-crystal physics. Auto-Restock refills your main inventory while alive and restores your hotbar on death."
+                    "QUICK ANCHORING|Place an anchor, charge it with glowstone, then switch to any other slot to explode it. Times each anchor and warns you if you double-click glowstone.",
+                    "OFFHAND RE-TOTEM|Pops your offhand totem and times how fast you put a fresh one back in your offhand (F swap or inventory hover + F).",
+                    "DOUBLE-HANDING|Separate from off-handing. Keeps your offhand stocked between reps and hits you with a second pop 0.25-0.45s later so you can practice hotkeying to a hotbar totem.",
+                    "TARGET BOT & RESTOCK|Strafe moves around, jumps, and occasionally swings a sword. Stand stays still with normal knockback so you can hit-crystal it. Auto-Restock only adds items to your main inventory while alive and restores your hotbar when you die."
             );
             float gScale = 0.83f;
             float gMaxW = Math.max(80.0f, (contentW - 24.0f) / gScale);
@@ -909,8 +909,8 @@ public final class ClickGuiScreen extends Screen {
 
         boolean inArena = PracticeArenaManager.getInstance().isCurrentlyInPracticeWorld(this.minecraft);
         String tipText = inArena
-                ? "PRACTICE ARENA ACTIVE: Auto-Restock stocks inventory (9–35) while alive & restores hotbar on death."
-                : "TIP: Click Singleplayer → ⚡ CPvP Practice for the walled Obsidian Arena, Strafing Bot & Real Auto-Pop.";
+                ? "In Practice Arena: Auto-Restock only refills your main inventory while alive, and restores your hotbar when you die."
+                : "Go to Singleplayer -> CPvP Practice to open the practice arena with the bot and auto-pop.";
         float tipTop = (trainingGuideExpanded ? (guideTop + guideH) : arenaGridBottom) + 7.0f;
         float tipScale = 0.74f;
         List<String> tipLines = wrapLines(CpucFonts.Face.UI, tipText, contentW / tipScale, 2);
@@ -1939,7 +1939,7 @@ public final class ClickGuiScreen extends Screen {
             drawFocusRing(gui, leftX + 5.0f, curY + 31.0f, innerW - 10.0f, 25.0f, CornerRadii.uniform(6.0f), theme, 1.0f);
         }
         drawPrefRow(gui, leftX + 12.0f, curY + 35.0f, innerW - 24.0f, "Custom Title Screen",
-                "Use CPUC's Prismatic Precision Title & Pause menus", "pref_title",
+                "Use CPUC's custom Title & Pause menus", "pref_title",
                 pm.isCustomTitleScreen(), dt, theme, style);
 
         bodyItemTops.add((curY + 58.0f + scroll) - bodyY);

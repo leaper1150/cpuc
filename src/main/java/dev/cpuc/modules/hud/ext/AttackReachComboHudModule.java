@@ -50,7 +50,7 @@ public final class AttackReachComboHudModule extends HudModule {
         super(
             "attack_reach_combo",
             "Reach & Combo",
-            "Compact glass badge showing last attack reach distance and active combo streak with spring hit-pop accent.",
+            "Shows your last hit reach distance and current combo streak.",
             Category.HUD,
             true,
             false,

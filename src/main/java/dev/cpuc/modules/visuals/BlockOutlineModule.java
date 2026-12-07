@@ -24,7 +24,7 @@ public final class BlockOutlineModule extends Module {
         super(
             "block_outline",
             "Block Outline",
-            "Custom colored or theme-synced block selection outline with optional subtle face fill highlight.",
+            "Change the block selection outline color and add an optional subtle face fill.",
             Category.VISUALS,
             true
         );

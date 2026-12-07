@@ -748,7 +748,7 @@ public final class VisualKeyboardWidget {
             );
             String emptyMsg = UiDraw.truncate(
                     CpucFonts.Face.UI,
-                    "No CPUC actions bound to " + keyLabel + " — click [+ Add Action] to build a single or multi-action bind.",
+                    "No CPUC actions bound to " + keyLabel + ". Click [+ Add Action] to add one.",
                     (rowW - 16.0f) / 0.84f
             );
             CpucFonts.drawScaled(gui, CpucFonts.Face.UI, emptyMsg, x + padX + 8.0f, curY + 8.0f, 0.84f, theme.textMuted());

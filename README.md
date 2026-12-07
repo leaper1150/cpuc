@@ -1,99 +1,86 @@
-# CPUC — Crystal PvP Utility Client
+# CPUC
 
-> **100% legit, frosted-glass Crystal PvP utility client for Minecraft 26.2 (Fabric) — with Sodium included out of the box.**
+A legit Crystal PvP utility client for Minecraft 26.2 (Fabric). Sodium is already included in the jar so you don't need to download it separately.
 
-![Status](https://img.shields.io/badge/Stage-Alpha%20v0.4.2-00E5CC?style=flat-square)
-![Minecraft](https://img.shields.io/badge/Minecraft-26.2%20Fabric-3B82F6?style=flat-square)
-![Java](https://img.shields.io/badge/Java-25-F59E0B?style=flat-square)
-![Sodium](https://img.shields.io/badge/Sodium-0.9.4%20Included-10B981?style=flat-square)
-
-CPUC is a modern, **zero-cheat / zero-macro** Crystal PvP client built natively for **Minecraft 26.2** using custom Blaze3D `#version 330` SDF & Dual-Kawase frosted-glass shaders (`~0.03 ms` GPU cost), **52 legit PvP modules**, an **Interactive Visual Keyboard** that rebinds both Vanilla & Multi-Action CPUC controls, and a built-in **1-Click Walled CPvP Practice Arena** for Quick Anchoring, Offhand Re-Toteming, and Double-Handing.
-
----
+Still in alpha (`v0.4.2-alpha`). Everything in here is legit (HUDs, visuals, keybinds, training modes, and QoL stuff) with no cheats or macros.
 
 ## Screenshots
 
-| First-Boot Player Guide | Frosted-Glass ClickGUI |
+| First-Boot Guide | Mod Menu |
 | :---: | :---: |
-| ![First-Boot Tutorial](docs/screenshots/tutorial.png) | ![ClickGUI Aurora](docs/screenshots/clickgui.png) |
+| ![First-Boot Guide](docs/screenshots/tutorial.png) | ![Mod Menu](docs/screenshots/clickgui.png) |
 
-| Interactive Visual Keyboard | Training Lab & Built-in Guide |
+| Visual Keyboard | Training Tab |
 | :---: | :---: |
-| ![Visual Keyboard](docs/screenshots/visual_keyboard.png) | ![Training Lab](docs/screenshots/training_lab.png) |
+| ![Visual Keyboard](docs/screenshots/visual_keyboard.png) | ![Training Tab](docs/screenshots/training_lab.png) |
 
-| Live Walled CPvP Practice Arena |
+| Practice Arena |
 | :---: |
-| ![In-Game Practice Arena](docs/screenshots/practice_arena.png) |
+| ![Practice Arena](docs/screenshots/practice_arena.png) |
 
----
+## What's in it
 
-## Core Features
+### Menus & Customization
+- Custom Title, Pause, Multiplayer, Singleplayer, and Loading screens.
+- Multiplayer opens on Featured servers first (PvPHQ, Hypixel, MCPvP Club, PvP Legacy, Minemen, Hoplite) and remembers whichever tab you used last.
+- Full keyboard navigation in menus with `Tab`, arrow keys, `Enter`, and `Esc`.
+- 10 theme presets + custom color picker, and profile share codes (`CPUC1:`) if you want to send your config to someone.
+- Skippable guide on first launch.
 
-### Frosted-Glass UI & Menus
-- **Custom Prismatic Precision Screens**: Custom frosted-glass **Title**, **Pause**, **Multiplayer** (opens on **Featured PvP** first — PvPHQ, Hypixel, MCPvP Club, PvP Legacy, Minemen, Hoplite — and remembers your last tab), **Singleplayer** (with 1-click **`⚡ CPvP Practice`**), and **Loading / Connecting / Progress** overlays.
-- **Full Keyboard Navigation**: Navigate every CPUC menu mouseless with **`Tab`**, Arrow keys, `Enter`, and `Esc`.
-- **Theme Studio & Profiles**: 10 handcrafted presets + custom HSV color picker + compact `CPUC1:` share codes for instant config sharing.
-- **First-Boot Skippable Player Guide**: Spacious 5-page onboarding walkthrough on first launch (skippable anytime via `Skip` or `Esc`, replayable via `? Guide`).
+### Visual Keyboard & Keybinds
+- Open the Keybinds tab to see a full keyboard and mouse layout (`LMB`-`MB5`).
+- Click any key and bind it directly to vanilla Minecraft controls (like `X` to Hotbar Slot 9, Swap Offhand, Sprint, etc.) or unbind existing vanilla keys.
+- You can also bind one key to trigger multiple CPUC actions at once (toggle/enable/disable mods, switch themes/profiles, or start training).
 
-### Interactive Visual Keyboard & Multi-Action Keybinds
-- **Direct Vanilla Key Rebinding**: Click any key or mouse button (`LMB`–`MB5`) in **ClickGUI → Keybinds** → `+ Add Action` → **`Vanilla Key`** to bind controls like `X → Hotbar Slot 9`, `Swap Offhand`, `Sprint`, or unbind existing vanilla keys directly.
-- **Multi-Action CPUC Binds**: Stack multiple CPUC actions (Toggle/Enable/Disable modules, switch themes/profiles, or start training drills) onto a single key with Toggle or Hold mode.
+### Training & Practice Arena
+Click **Singleplayer -> CPvP Practice** to jump into a walled obsidian arena built for practicing.
+- **Quick Anchoring**: Automatically times your Place -> Charge -> Detonate speed with split ms, grades, PB tracking, and a warning if you double-click glowstone.
+- **Offhand Re-Totem**: Pops your offhand totem and times how fast you put a fresh one back in your offhand (`F` swap or inventory hover + `F`).
+- **Double-Handing**: Separate mode that keeps your offhand stocked between reps and fires a fast second pop (`0.25-0.45s` later) so you can practice hotkeying to a hotbar totem in time. Has a speed slider too.
+- **Escalating Mode**: Pops get faster as your streak goes up.
+- **Target Bot**: `Strafe` mode moves around, jumps, and occasionally rushes in with a sword. `Stand` mode stays in place with normal knockback physics so you can hit-crystal it. Or turn it `Off`.
+- **Auto-Restock**: Refills supplies and spare totems in your main inventory while you're alive without messing with your hotbar, then restores your hotbar when you die. Use `Save Kit` to save your own hotbar layout.
 
-### Focused 2-Mode CPvP Training & 1-Click Practice Arena
-- **Quick Anchoring**: Free-flow Respawn Anchor speed tracker (`Place → Charge → Detonate`) with split ms (`P→C`, `C→D`), rolling average, `S+`/`S`/`A`/`B` grades, PB tracking, and non-blocking Wasted Glowstone warnings.
-- **Quick Toteming** *(separate modes for Off-Handing vs Double-Handing)*:
-  - **Offhand Re-Totem**: Pops your offhand Totem in the Practice World (plus passive live fight stopwatch & Anywhere Flash Drill) and times how fast you put a fresh Totem back into your **offhand** (`F`-swap or inventory hover + `F`).
-  - **Double-Handing**: Keeps your offhand armed between reps and fires a rapid 2-pop burst (`1.2–2.4s` cadence + **`0.25–0.45s`** 2nd pop + configurable `0.5x–2.0x` Speed slider) to train hotkeying a 2nd Totem in your **hotbar (mainhand)** to survive double-pops.
-  - **Escalating Speed**: Pops speed up with every clean rep in your streak.
-- **Indestructible 33×33 Walled Practice Arena (`Singleplayer → ⚡ CPvP Practice`)**:
-  - Enclosed Obsidian & Reinforced Deepslate duel box (100% blast-proof against Anchors & Crystals).
-  - **Moving Target Bot (`Strafe` / `Stand` / `Off`)**: `Strafe` carries a Netherite Sword, circles/jumps at 3–5 blocks, and rushes in for light knockback taps; `Stand` keeps full knockback/hit-crystal physics (`NoAI=false`).
-  - **Hotbar-Safe Auto-Restock**: Only stocks consumables & spare Totems in your **main inventory (`9–35`)** while alive and restores your hotbar on death/respawn (with **`Save Kit`** to save your personal 9-slot layout).
+### HUD & Visuals
+- 18 draggable and resizable HUD widgets: Totem Pop Counter, Crystal Supply, Armor Durability, Target HUD, Saturation HUD (AppleSkin style), Potion Effects, Cooldowns, Keystrokes & CPS, Toggle Sprint, Reach & Combo, Coords & Compass, Scoreboard, Bossbar, Inventory Preview, Minimap, FPS/Ping pills, and Training timers.
+- Custom crosshair with 12 styles and a live day/night preview.
+- Lower ground fire texture so burning floors don't block your screen.
+- Low fire overlay, low shield, clean totem pop overlay, particle cleaner, fullbright, time/weather changer, fog cleaner, custom hitboxes, crystal visuals, hit color, block outline, smooth zoom, freelook, and snaplook.
+- On first boot, damage tilt is set to 0%, view bobbing is turned off, and FOV effects are lowered to 20% (you can change them back in Settings anytime).
 
-### Combat HUD, Clarity & PvP Polish
-- **18 Draggable & Resizable HUD Widgets**: Totem Pop Counter, Crystal Supply, Armor Durability, Target HUD, AppleSkin-style **Saturation HUD**, Potion Effects, Cooldowns, Keystrokes & CPS, Toggle Sprint, Attack Reach & Combo, Coords & Compass, Scoreboard, Bossbar, Inventory Preview, Mini-Map Radar, Telemetry Pills, and Training overlays — all with magnetic snap corner-merging.
-- **Clarity & Visuals**: 12-style pixel-crisp **Custom Crosshair** (with live Day/Night preview), **Lower In-World 3D Ground Fire** (`y = 8.5`), Low Fire Overlay, Low Shield, Clean Totem Overlay, Particle Cleaner, Fullbright, Time/Weather, Fog Cleaner, Custom Hitboxes, Crystal Visuals, Hit Color, Block Outline, Smooth Zoom (with instant sensitivity restore), Freelook, SnapLook, and Clean First-Boot PvP Defaults (**Damage Tilt `0%`**, **HurtCam `0.0x`**, **FOV Effects `20%`**, **View Bobbing `OFF`**).
-- **Sodium Included**: Ships unmodified **Sodium `0.9.4-beta.1+mc26.2`** via Fabric Jar-in-Jar for smooth high-FPS gameplay out of the box (if you install a newer Sodium manually in `mods/`, Fabric Loader automatically uses the newer version).
+## Install
 
----
+You need:
+- Minecraft **26.2**
+- **Fabric Loader** `0.19.3+`
+- **Java 25**
+- **[Fabric API](https://modrinth.com/mod/fabric-api)** `0.145.1+` for MC 26.2
 
-## Installation
+Steps:
+1. Grab the latest jar from [Releases](https://github.com/leaper1150/cpuc/releases).
+2. Drop CPUC and Fabric API into your `mods` folder. Sodium is already inside CPUC (if you already have a newer version of Sodium in `mods`, Fabric will just use the newer one).
+3. Launch the game. Press `Right Shift` for the mod menu or `Right Control` to move HUD elements around.
 
-### Requirements
-- **Minecraft**: `26.2`
-- **Mod Loader**: Fabric Loader `0.19.3+`
-- **Java**: Java `25`
-- **Required Dependency**: [Fabric API `0.145.1+` for MC 26.2](https://modrinth.com/mod/fabric-api)
+## Controls
 
-### Steps
-1. Download the latest `cpuc-*.jar` from [**Releases**](https://github.com/leaper1150/cpuc/releases).
-2. Drop **CPUC** and **Fabric API** into your Minecraft `26.2` `mods/` folder *(Sodium is already included inside CPUC!)*.
-3. Launch Minecraft — press **`Right Shift`** for ClickGUI or **`Right Control`** for HUD Editor.
-
----
-
-## Default Controls
-
-| Key | Action |
+| Key | What it does |
 | :--- | :--- |
-| **`Right Shift`** | Open ClickGUI |
-| **`Right Control`** | Open HUD Layout Editor |
-| **`C`** *(Hold)* | Smooth Zoom (+ scroll wheel to adjust depth) |
-| **`Left Alt`** *(Hold)* | Freelook |
-| **`V`** *(Hold)* | SnapLook (180° rear glance) |
-| **`Tab` / Arrows** | Mouseless menu navigation |
-| **`/cpuc train`** | Singleplayer Practice Arena commands (`anchor`, `totem`, `doublehand`, `bot`, `autopop`, `restock`, `savekit`, `reset`) |
-
----
+| `Right Shift` | Mod menu |
+| `Right Control` | HUD editor |
+| `C` (hold) | Zoom (scroll wheel changes zoom level) |
+| `Left Alt` (hold) | Freelook |
+| `V` (hold) | SnapLook (180 look behind) |
+| `Tab` / Arrows | Move around menus without a mouse |
+| `/cpuc train` | Practice arena commands (`anchor`, `totem`, `doublehand`, `bot`, `autopop`, `restock`, `savekit`, `reset`) |
 
 ## Credits & Third-Party Licenses
 
-CPUC's own license terms are in the repository's [`LICENSE`](LICENSE) tab. All third-party software bundled or used by CPUC remains under its original license:
+CPUC's license is in the [`LICENSE`](LICENSE) tab. Third-party mods and libraries keep their own licenses:
 
-- **[Sodium](https://github.com/CaffeineMC/sodium)** (`0.9.4-beta.1+mc26.2`) by **JellySquid (jellysquid3) & CaffeineMC Contributors** — included unmodified via Fabric Jar-in-Jar under the [**PolyForm Shield License 1.0.0**](https://polyformproject.org/licenses/shield/1.0.0) (full license copy in [`LICENSES/SODIUM_LICENSE.md`](LICENSES/SODIUM_LICENSE.md)).
-- **[RaphiMC MinecraftAuth](https://github.com/RaphiMC/MinecraftAuth)** — Apache License 2.0.
-- **[Fabric Loader & Fabric API](https://fabricmc.net/)** — Apache License 2.0.
-- **Typography**: [Space Grotesk](https://github.com/floriankarsten/space-grotesk), [Inter](https://github.com/rsms/inter), and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) — SIL Open Font License 1.1.
-- Full third-party notices are listed in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+- **[Sodium](https://github.com/CaffeineMC/sodium)** (`0.9.4-beta.1+mc26.2`) by JellySquid and CaffeineMC contributors. Included unmodified via Fabric Jar-in-Jar under the [PolyForm Shield License 1.0.0](https://polyformproject.org/licenses/shield/1.0.0) (copy in [`LICENSES/SODIUM_LICENSE.md`](LICENSES/SODIUM_LICENSE.md)).
+- **[RaphiMC MinecraftAuth](https://github.com/RaphiMC/MinecraftAuth)** (Apache 2.0)
+- **[Fabric Loader & Fabric API](https://fabricmc.net/)** (Apache 2.0)
+- **Fonts**: [Space Grotesk](https://github.com/floriankarsten/space-grotesk), [Inter](https://github.com/rsms/inter), and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) (SIL OFL 1.1)
+- More details in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
-*Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.*
+Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.

@@ -109,7 +109,7 @@ public final class SaturationHudModule extends HudModule {
         this.showGlassPill = boolSetting(
             "show_glass_pill",
             "Glass Numeric Pill",
-            "Display an optional draggable frosted-glass pill showing exact numeric saturation (SAT X.X / 20).",
+            "Show a draggable box with your exact saturation number (SAT X.X / 20).",
             false
         );
         this.saturationColor = colorSetting(

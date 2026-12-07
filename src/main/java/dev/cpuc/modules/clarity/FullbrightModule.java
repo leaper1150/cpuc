@@ -18,7 +18,7 @@ public final class FullbrightModule extends Module {
         super(
             "fullbright",
             "Fullbright",
-            "Clean Sodium-safe gamma and lightmap brightness override for crystal-clear cave and Nether visibility.",
+            "Brightens up caves, the Nether, and dark areas without breaking Sodium.",
             Category.CLARITY,
             true
         );

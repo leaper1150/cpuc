@@ -56,7 +56,7 @@ public final class GlassHotbarModule extends Module {
         super(
             ID,
             "Glass Hotbar",
-            "Frosted liquid-glass hotbar with velocity-stretched spring selector, crystalline accent notch, and bound-key labels.",
+            "Custom hotbar with smooth slot switching and keybind labels.",
             Category.ANIMATIONS,
             true
         );
@@ -82,7 +82,7 @@ public final class GlassHotbarModule extends Module {
         this.alwaysShowOffhand = boolSetting(
             "always_show_offhand",
             "Always Show Offhand",
-            "Keep the frosted offhand glass pod visible even when your offhand slot is empty.",
+            "Keep the offhand slot box visible even when your offhand is empty.",
             false
         );
         this.bottomMargin = numberSetting(
@@ -94,7 +94,7 @@ public final class GlassHotbarModule extends Module {
         this.selectorStiffness = numberSetting(
             "selector_stiffness",
             "Spring Stiffness",
-            "Responsiveness of the damped-spring slot selector.",
+            "How fast the slot selector slides between hotbar slots.",
             360.0, 140.0, 600.0, 20.0, ""
         );
     }

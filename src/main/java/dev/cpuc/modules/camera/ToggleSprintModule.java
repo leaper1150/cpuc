@@ -78,7 +78,7 @@ public final class ToggleSprintModule extends HudModule {
             "Flight speed multiplier applied only in Creative or Spectator mode.",
             1.5, 1.0, 4.0, 0.25, "x"
         );
-        this.showStatusPill = boolSetting("show_status_pill", "Show Status Pill", "Display a minimal frosted-glass sprint/sneak indicator.", true);
+        this.showStatusPill = boolSetting("show_status_pill", "Show Status Pill", "Show a small sprint/sneak indicator on your HUD.", true);
         this.hideWhenIdle = boolSetting("hide_when_idle", "Hide When Idle", "Hide the status pill when neither sprint, sneak, nor fly boost is active.", false);
 
         this.sprintToggled = sprintDefaultOn.get();

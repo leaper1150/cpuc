@@ -82,12 +82,12 @@ public final class CustomCrosshairModule extends Module {
         super(
             ID,
             "Custom Crosshair",
-            "Boutique pixel-grid PvP crosshair suite with 12 handcrafted styles, crisp 1px auto-outline, hit-marker ticks, and Player/End Crystal target tint.",
+            "Custom crosshair with 12 styles, 1px outline, hit markers, and target color.",
             Category.ANIMATIONS,
             true
         );
 
-        this.mode = modeSetting("mode", "Style", "Handcrafted pixel-art crosshair silhouette.", CrosshairMode.CRYSTAL_DIAMOND);
+        this.mode = modeSetting("mode", "Style", "Crosshair style.", CrosshairMode.CRYSTAL_DIAMOND);
         this.size = numberSetting("size", "Size", "Arm length or silhouette radius in integer pixels.", 4.0, 1.0, 14.0, 1.0, "px");
         this.thickness = numberSetting("thickness", "Thickness", "Integer stroke width in pixels.", 1.0, 1.0, 3.0, 1.0, "px");
         this.gap = numberSetting("gap", "Center Gap", "Inner spacing around the center aiming pixel.", 2.0, 0.0, 10.0, 1.0, "px");
@@ -96,7 +96,7 @@ public final class CustomCrosshairModule extends Module {
         this.dynamicGap = boolSetting("dynamic_gap", "Dynamic Gap", "Expand the crosshair smoothly while sprinting or airborne.", false);
         this.hitMarker = boolSetting("hit_marker", "Hit Marker", "Pulse crisp diagonal pixel ticks when landing an attack.", true);
         this.targetTint = boolSetting("target_tint", "Target Accent Tint", "Shift crosshair to theme accent when aiming at a Player or End Crystal.", true);
-        this.attackCooldownBar = boolSetting("attack_cooldown", "Attack Cooldown Bar", "Show a sleek micro-progress bar under the crosshair while recharging.", true);
+        this.attackCooldownBar = boolSetting("attack_cooldown", "Attack Cooldown Bar", "Show an attack cooldown bar under the crosshair.", true);
         this.color = colorSetting("color", "Color", "Primary crosshair color.", 0xFFF8FAFC, false);
     }
 

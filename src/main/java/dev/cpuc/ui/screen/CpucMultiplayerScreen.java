@@ -1276,7 +1276,7 @@ public final class CpucMultiplayerScreen extends Screen {
             curY += 12.0f;
             boolean maskIps = isNameProtectActive();
             if (shownHistory == 0) {
-                CpucFonts.drawUi(gui, "No recent servers yet — type an IP above to join.",
+                CpucFonts.drawUi(gui, "No recent servers yet. Type an IP above to join.",
                         Math.round(mx + pad), Math.round(curY + 3.0f), theme.textMuted());
             } else {
                 for (int i = 0; i < shownHistory; i++) {

@@ -23,7 +23,7 @@ public final class HitColorModule extends Module {
         super(
             "hit_color",
             "Hit Color",
-            "Replaces the vanilla red entity damage overlay flash with a custom or theme-synced color.",
+            "Change the red flash when players or mobs take damage to any color.",
             Category.VISUALS,
             true
         );

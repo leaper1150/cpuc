@@ -46,7 +46,7 @@ public final class CoordsCompassHudModule extends HudModule {
         super(
             "coords_compass",
             "Coords & Compass",
-            "Prismatic Precision scrolling compass strip with XYZ, Nether /8 converter, chunk coords, and biome readout.",
+            "Scrolling compass bar with XYZ coords, Nether coords, chunk coords, and biome.",
             Category.HUD,
             true,
             false,

@@ -236,7 +236,7 @@ public final class CrystalSupplyHudModule extends HudModule {
         super(
             "crystal_supply",
             "Crystal Supply",
-            "Live CPvP inventory + offhand supply readout with low-totem and low-crystal warning glow.",
+            "Shows how many totems, crystals, obsidian, anchors, and pearls you have left.",
             Category.HUD,
             true,
             false,

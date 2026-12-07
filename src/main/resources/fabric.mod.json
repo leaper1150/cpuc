@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "cpuc",
   "version": "${version}",
-  "name": "CPUC — Crystal PvP Utility Client",
-  "description": "Ultra-clean, 100% legit frosted-glass Crystal PvP Utility Client for Minecraft 26.2 (includes Sodium).",
+  "name": "CPUC",
+  "description": "Legit Crystal PvP utility client for Minecraft 26.2 (includes Sodium).",
   "authors": [
     "Leaper1150"
   ],

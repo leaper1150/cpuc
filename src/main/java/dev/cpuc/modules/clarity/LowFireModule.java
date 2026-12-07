@@ -18,7 +18,7 @@ public final class LowFireModule extends Module {
         super(
             "low_fire",
             "Low Fire",
-            "Lowers, shrinks, and fades the first-person fire overlay to keep sightlines crystal clear.",
+            "Lowers and fades the fire on your screen when you're burning so you can still see.",
             Category.CLARITY,
             true
         );

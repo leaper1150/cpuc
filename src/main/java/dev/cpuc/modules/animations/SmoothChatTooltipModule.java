@@ -37,7 +37,7 @@ public final class SmoothChatTooltipModule extends Module {
         super(
             ID,
             "Smooth Chat & Tooltips",
-            "Spring slide-in and fade animations for incoming chat messages plus frosted liquid-glass rounded item tooltips.",
+            "Smooth slide-in chat messages and custom rounded item tooltips.",
             Category.ANIMATIONS,
             true
         );
@@ -45,9 +45,9 @@ public final class SmoothChatTooltipModule extends Module {
         this.smoothChat = boolSetting("smooth_chat", "Smooth Chat Slide", "Animate incoming chat lines with a crisp spring slide-in and fade.", true);
         this.chatSlideDistance = numberSetting("chat_slide_distance", "Slide Distance", "Horizontal distance new chat messages slide from.", 24.0, 4.0, 64.0, 2.0, "px");
         this.chatDurationMs = numberSetting("chat_duration_ms", "Slide Duration", "Approximate settle duration for incoming chat animations.", 260.0, 80.0, 600.0, 20.0, "ms");
-        this.glassTooltips = boolSetting("glass_tooltips", "Glass Tooltips", "Replace vanilla blocky tooltips with frosted optical-glass cards.", true);
+        this.glassTooltips = boolSetting("glass_tooltips", "Custom Tooltips", "Replace vanilla item tooltips with custom rounded cards.", true);
         this.tooltipAccentBorder = boolSetting("tooltip_accent_border", "Tooltip Accent Highlight", "Add a subtle top luminous accent shimmer to glass tooltips.", true);
-        this.tooltipCornerRadius = numberSetting("tooltip_corner_radius", "Tooltip Radius", "Corner rounding radius for frosted tooltips.", 7.0, 4.0, 14.0, 0.5, "px");
+        this.tooltipCornerRadius = numberSetting("tooltip_corner_radius", "Tooltip Radius", "How rounded tooltip corners are.", 7.0, 4.0, 14.0, 0.5, "px");
     }
 
     public boolean isSmoothChatActive() {

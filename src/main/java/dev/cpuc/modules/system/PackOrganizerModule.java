@@ -31,7 +31,7 @@ public final class PackOrganizerModule extends Module {
 
     public final BoolSetting showOrganizerBar = boolSetting(
         "show_organizer_bar", "Organizer Bar",
-        "Display the frosted-glass quick-order and subfolder filter bar on the Resource Packs screen.",
+        "Show the quick-sort and folder filter bar on the Resource Packs screen.",
         true
     );
     public final BoolSetting showSubfolderBadges = boolSetting(

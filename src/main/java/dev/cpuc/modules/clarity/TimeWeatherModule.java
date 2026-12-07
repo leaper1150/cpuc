@@ -46,7 +46,7 @@ public final class TimeWeatherModule extends Module {
         super(
             "time_weather",
             "Time & Weather",
-            "Client-side time-of-day lock with presets (Noon, Sunset, Twilight, Midnight) and Clear Weather override.",
+            "Lock your client time of day (Noon, Sunset, Midnight, etc.) and force clear weather.",
             Category.CLARITY,
             false
         );

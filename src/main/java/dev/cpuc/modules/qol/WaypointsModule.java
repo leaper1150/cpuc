@@ -69,7 +69,7 @@ public final class WaypointsModule extends Module {
         super(
             ID,
             "Waypoints",
-            "Named 3D waypoints with frosted-glass projected pills and automatic crimson Death Marker persisted to config/cpuc/waypoints.json.",
+            "Named 3D waypoints with an automatic Death Marker saved to config/cpuc/waypoints.json.",
             Category.HUD,
             true
         );

@@ -56,7 +56,7 @@ public final class TotemPopCounterModule extends HudModule {
         super(
             "totem_pop_counter",
             "Totem Pop Counter",
-            "Clean minimal chat counter and optional HUD toast banner when nearby players pop totems.",
+            "Shows a chat count and optional popup when nearby players pop totems.",
             Category.HUD,
             true,
             false,

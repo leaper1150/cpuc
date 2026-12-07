@@ -1127,7 +1127,7 @@ public final class CpucSingleplayerScreen extends Screen {
             heading = "No " + activeTab.label + " worlds found";
             subtitle = "Switch back to All Worlds or create a new " + activeTab.label.toLowerCase(Locale.ROOT) + " world below.";
         } else {
-            heading = "No worlds yet — launch a Practice Arena or Create World!";
+            heading = "No worlds yet. Launch a Practice Arena or create a world!";
             subtitle = "Drop straight into an auto-stocked Obsidian CPvP Arena in 1 click, or create a custom world below.";
         }
 

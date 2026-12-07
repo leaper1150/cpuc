@@ -68,7 +68,7 @@ public final class TargetHudModule extends HudModule {
         super(
             "target_hud",
             "Target HUD",
-            "Animated opponent combat card with skin avatar, spring health/absorption bar, armor, distance, ping, and totem pops.",
+            "Shows the player you're fighting: health, armor, distance, ping, and totem pops.",
             Category.HUD,
             true,
             false,

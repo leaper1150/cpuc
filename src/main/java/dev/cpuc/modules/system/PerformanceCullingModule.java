@@ -96,7 +96,7 @@ public final class PerformanceCullingModule extends Module {
         super(
             ID,
             "Performance & Culling",
-            "Granular block entity distance sliders and PvP-safe entity distance culling (never culls players or End Crystals).",
+            "Distance sliders for block entities and mobs so you get better FPS (never hides players or crystals).",
             Category.SYSTEM,
             true
         );

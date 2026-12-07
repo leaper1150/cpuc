@@ -55,7 +55,7 @@ public final class MotionBlurSnapLookModule extends Module {
         super(
             ID,
             "SnapLook & Motion Blur",
-            "Instant 180-degree rear-view SnapLook (V) with smooth spring return, plus optional subtle angular-velocity motion blur.",
+            "Hold V to quickly look behind you, plus optional subtle motion blur.",
             Category.CAMERA,
             true
         );

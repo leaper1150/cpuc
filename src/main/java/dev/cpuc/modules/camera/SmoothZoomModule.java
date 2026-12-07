@@ -37,7 +37,7 @@ public final class SmoothZoomModule extends Module {
         super(
             ID,
             "Smooth Zoom",
-            "Damped-spring cinematic optics zoom with scroll-wheel depth control and automatic sensitivity dampening.",
+            "Smooth zoom with scroll wheel zoom and lower mouse sensitivity while holding zoom.",
             Category.CAMERA,
             true
         );
@@ -48,7 +48,7 @@ public final class SmoothZoomModule extends Module {
         this.resetDepthOnRelease = boolSetting("reset_depth", "Reset Depth On Release", "Return to the default zoom factor each time you zoom in.", true);
         this.dampenSensitivity = boolSetting("dampen_sensitivity", "Dampen Sensitivity", "Automatically lower mouse sensitivity proportionally to zoom depth while holding zoom.", true);
         this.cinematicCamera = boolSetting("cinematic_camera", "Cinematic Smoothing", "Enable smooth mouse inertia while holding zoom.", false);
-        this.smoothness = numberSetting("smoothness", "Spring Stiffness", "Transition snappiness of the damped-spring FOV curve.", 240.0, 80.0, 500.0, 20.0, "");
+        this.smoothness = numberSetting("smoothness", "Zoom Speed", "How fast the camera zooms in and out.", 240.0, 80.0, 500.0, 20.0, "");
 
         this.activeTargetDepth = defaultZoom.getFloat();
     }

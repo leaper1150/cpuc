@@ -221,7 +221,7 @@ public final class CooldownHudModule extends HudModule {
         super(
             "cooldown_hud",
             "Cooldowns",
-            "Live cooldown bars and mono timers for Ender Pearl, Shield Stun, Chorus Fruit, and Wind Charge.",
+            "Shows cooldown timers for Ender Pearls, Shield stun, Chorus Fruit, and Wind Charges.",
             Category.HUD,
             true,
             false,

@@ -56,7 +56,7 @@ public final class ParticleCleanerModule extends Module {
         super(
             "particle_cleaner",
             "Particle Cleaner",
-            "Removes blinding explosion blasts, fire/smoke clutter, and potion swirls with totem & crit density/scale controls.",
+            "Hides blinding explosion, smoke, and potion particles, with sliders for totem and crit particles.",
             Category.CLARITY,
             true
         );

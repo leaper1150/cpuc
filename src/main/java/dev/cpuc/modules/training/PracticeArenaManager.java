@@ -556,8 +556,8 @@ public final class PracticeArenaManager {
                     .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
                     .append(Component.literal("» ").withStyle(ChatFormatting.DARK_GRAY))
                     .append(Component.literal(
-                        "Walled CPvP Arena ready! Open ClickGUI (RSHIFT) → Training for Quick Anchor, "
-                            + "Quick Totem, Double-Handing & Bot controls, or use /cpuc train."
+                        "Practice Arena ready. Press RSHIFT -> Training for Quick Anchor, Offhand Totem, "
+                            + "Double-Handing & Bot settings, or use /cpuc train."
                     ).withStyle(ChatFormatting.GRAY))
             );
         }

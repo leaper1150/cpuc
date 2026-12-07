@@ -57,14 +57,14 @@ public final class KeybindManager {
     }
 
     private void registerDefaultGlobalBinds() {
-        registerGlobal(BIND_CLICKGUI, "ClickGUI", "Open the CPUC control center", GLFW.GLFW_KEY_RIGHT_SHIFT, BindMode.TOGGLE);
-        registerGlobal(BIND_HUD_EDITOR, "HUD Editor", "Open the interactive HUD layout editor", GLFW.GLFW_KEY_RIGHT_CONTROL, BindMode.TOGGLE);
-        registerGlobal(BIND_ZOOM, "Zoom", "Smooth cinematic optics zoom", GLFW.GLFW_KEY_C, BindMode.HOLD);
-        registerGlobal(BIND_FREELOOK, "Freelook", "360-degree decoupled camera orbit", GLFW.GLFW_KEY_LEFT_ALT, BindMode.HOLD);
-        registerGlobal(BIND_SNAPLOOK, "Snaplook", "Instant rear-view perspective check", GLFW.GLFW_KEY_V, BindMode.HOLD);
-        registerGlobal(BIND_SCOREBOARD_TOGGLE, "Scoreboard Toggle", "Quickly toggle sidebar scoreboard visibility", KeybindSetting.UNBOUND, BindMode.TOGGLE);
-        registerGlobal(BIND_WAYPOINTS_TOGGLE, "Waypoints Toggle", "Quickly toggle 3D waypoint beacons", KeybindSetting.UNBOUND, BindMode.TOGGLE);
-        registerGlobal(BIND_SLOT_LOCK, "Slot Lock", "Lock/unlock currently selected hotbar slot", KeybindSetting.UNBOUND, BindMode.TOGGLE);
+        registerGlobal(BIND_CLICKGUI, "ClickGUI", "Open the CPUC menu", GLFW.GLFW_KEY_RIGHT_SHIFT, BindMode.TOGGLE);
+        registerGlobal(BIND_HUD_EDITOR, "HUD Editor", "Move and resize HUD widgets", GLFW.GLFW_KEY_RIGHT_CONTROL, BindMode.TOGGLE);
+        registerGlobal(BIND_ZOOM, "Zoom", "Hold to zoom in", GLFW.GLFW_KEY_C, BindMode.HOLD);
+        registerGlobal(BIND_FREELOOK, "Freelook", "Look around without turning your player", GLFW.GLFW_KEY_LEFT_ALT, BindMode.HOLD);
+        registerGlobal(BIND_SNAPLOOK, "Snaplook", "Quickly look behind you", GLFW.GLFW_KEY_V, BindMode.HOLD);
+        registerGlobal(BIND_SCOREBOARD_TOGGLE, "Scoreboard Toggle", "Show or hide the sidebar scoreboard", KeybindSetting.UNBOUND, BindMode.TOGGLE);
+        registerGlobal(BIND_WAYPOINTS_TOGGLE, "Waypoints Toggle", "Show or hide waypoints", KeybindSetting.UNBOUND, BindMode.TOGGLE);
+        registerGlobal(BIND_SLOT_LOCK, "Slot Lock", "Lock or unlock your current hotbar slot", KeybindSetting.UNBOUND, BindMode.TOGGLE);
     }
 
     public KeybindEntry registerGlobal(String id, String displayName, String description, int defaultKey, BindMode defaultMode) {

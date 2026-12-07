@@ -9,7 +9,7 @@ public enum Category {
     VISUALS("Visuals", "VISUALS // SHADERS", "visuals"),
     CLARITY("Clarity", "CLARITY // FOCUS", "clarity"),
     ANIMATIONS("Animations", "ANIMATIONS // MOTION", "animations"),
-    CAMERA("Camera", "CAMERA // OPTICS", "camera"),
+    CAMERA("Camera", "CAMERA // VIEW", "camera"),
     CHAT_QOL("Chat & QoL", "CHAT & QOL // UTILITY", "chat_qol"),
     TRAINING("Training", "TRAINING // CPVP LAB", "crystal"),
     SYSTEM("System", "SYSTEM // CORE", "system");

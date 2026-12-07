@@ -26,7 +26,7 @@ public final class CrystalVisualsModule extends Module {
         super(
             "crystal_visuals",
             "Crystal Visuals",
-            "Customizes End Crystal scale, spin speed, vertical bob amplitude, and subtle prismatic tint.",
+            "Change End Crystal scale, spin speed, bobbing height, and optional color tint.",
             Category.VISUALS,
             true
         );

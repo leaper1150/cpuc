@@ -476,7 +476,7 @@ public final class CpucTitleScreen extends Screen {
                 ColorMath.withAlphaF(0xFFFFFFFF, 0.16f * intro), 0.9f
         );
 
-        CpucFonts.drawKicker(gui, "PRISMATIC ENGINE", cx + 12.0f, cy + 10.0f,
+        CpucFonts.drawKicker(gui, "CPUC STATUS", cx + 12.0f, cy + 10.0f,
                 ColorMath.withAlphaF(theme.accentPrimary(), intro), 0.70f);
         GlassRenderer.drawRoundedGradient(
                 gui, cx + 12.0f, cy + 23.0f, cw - 24.0f, 4.0f, CornerRadii.pill(4.0f),

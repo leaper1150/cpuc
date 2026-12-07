@@ -361,7 +361,7 @@ public final class AccountSwitcherService {
         }
 
         if (record.serializedAuthJson() == null || record.serializedAuthJson().isBlank()) {
-            setStatus("Account credentials missing — please re-login with Microsoft", true);
+            setStatus("Account credentials missing, please log in with Microsoft again", true);
             return;
         }
 

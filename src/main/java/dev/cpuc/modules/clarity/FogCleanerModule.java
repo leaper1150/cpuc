@@ -29,7 +29,7 @@ public final class FogCleanerModule extends Module {
         super(
             "fog_cleaner",
             "Fog Cleaner",
-            "Softens or disables terrain, Nether, lava, water, and powder-snow fog with independent toggles.",
+            "Reduces or removes fog in the Overworld, Nether, lava, water, and powder snow.",
             Category.CLARITY,
             true
         );

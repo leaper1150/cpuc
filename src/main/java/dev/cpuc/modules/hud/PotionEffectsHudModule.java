@@ -53,7 +53,7 @@ public final class PotionEffectsHudModule extends HudModule {
         super(
             "potion_effects",
             "Potion Effects",
-            "Frosted glass status effect list with Roman numerals, mono countdown timers, and duration bars.",
+            "Status effects list with timers and duration bars.",
             Category.HUD,
             true,
             false,

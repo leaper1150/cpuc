@@ -21,7 +21,7 @@ public final class NoScreenOverlaysModule extends Module {
         super(
             "no_screen_overlays",
             "No Screen Overlays",
-            "Removes vignette, Nether portal overlay and wobble, pumpkin blur, and powder-snow frost with per-overlay toggles.",
+            "Removes vignette, portal wobble, pumpkin blur, and powder snow frost.",
             Category.CLARITY,
             true
         );

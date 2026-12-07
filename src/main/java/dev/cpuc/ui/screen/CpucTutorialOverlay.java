@@ -37,73 +37,73 @@ public final class CpucTutorialOverlay {
     private static final List<Page> PAGES = List.of(
         new Page(
             "START",
-            "Welcome to CPUC!",
-            "Everything is already set up for Crystal PvP. Here are the 3 keys you'll use most:",
+            "Welcome to CPUC",
+            "Quick rundown of the main keys so you know where everything is:",
             List.of(
-                new InfoCard("RSHIFT", "Open the Mod Menu",
-                    "Turn mods on or off, customize your crosshair, switch themes, or launch training.", 0),
-                new InfoCard("RCTRL", "Move & Resize Your HUD",
-                    "Drag Totems, Armor, Saturation & Keystrokes anywhere on screen and drag corners to resize.", 0),
-                new InfoCard("TAB", "Navigate Without a Mouse",
-                    "Use Tab, Arrow Keys, and Enter to move through every CPUC menu hands-free.", 0)
+                new InfoCard("RSHIFT", "Mod Menu",
+                    "Turn mods on or off, pick a crosshair, change themes, or open the training tab.", 0),
+                new InfoCard("RCTRL", "HUD Editor",
+                    "Drag HUD stuff (totems, armor, saturation, keystrokes) wherever you want and resize from the corners.", 0),
+                new InfoCard("TAB", "Keyboard Controls",
+                    "Use Tab, arrow keys, and Enter to move through menus without needing your mouse.", 0)
             ),
-            "We also turned off Damage Tilt & View Bobbing and lowered FOV Effects so your aim stays smooth."
+            "Damage tilt and view bobbing are turned off by default, and FOV effects are set to 20%. You can change them in Options anytime."
         ),
         new Page(
             "KEYS",
-            "Set Up Your Keybinds Visually",
-            "Rebind normal Minecraft controls (like X → Hotbar Slot 9) or stack multiple mods onto one key:",
+            "Visual Keyboard & Keybinds",
+            "Change normal Minecraft keys (like X to Hotbar Slot 9) or make one key do multiple things:",
             List.of(
-                new InfoCard("STEP 1", "Pick Any Key or Mouse Button",
-                    "Open Mod Menu (RSHIFT) → Keybinds, then click any key on the keyboard or MB4 / MB5.", 0),
-                new InfoCard("STEP 2", "Rebind Minecraft Controls",
-                    "Click [+ Add Action] → [Vanilla Key] to bind Hotbar Slots 1–9, Swap Offhand, Sprint, or Drop.", UiDraw.COLOR_AMBER),
-                new InfoCard("STEP 3", "Or Stack Multi-Action Binds",
-                    "Bind one key to toggle several mods, swap themes, or start a training drill all at once.", 0xFF22D3EE)
+                new InfoCard("STEP 1", "Click Any Key",
+                    "Open the mod menu (RSHIFT), go to Keybinds, and click any key or mouse button (MB4, MB5, etc.).", 0),
+                new InfoCard("STEP 2", "Rebind Minecraft Keys",
+                    "Click [+ Add Action] -> [Vanilla Key] to bind Hotbar Slots 1-9, Swap Offhand, Sprint, or Drop.", UiDraw.COLOR_AMBER),
+                new InfoCard("STEP 3", "Multi-Action Binds",
+                    "You can also stack multiple CPUC mods, themes, or training modes onto the same key.", 0xFF22D3EE)
             ),
-            "You can also click [×] on any bound row to unbind a vanilla key cleanly."
+            "Click the [x] next to any bound key in the list if you want to unbind it."
         ),
         new Page(
             "FIGHT",
-            "Camera & Movement Helpers",
-            "Built-in legit PvP movement and awareness tools — ready the second you join a world:",
+            "Camera & Movement",
+            "A few useful PvP binds that are already set up for you:",
             List.of(
-                new InfoCard("C", "Smooth Zoom (Hold)",
-                    "Hold C to zoom in and scroll your mouse wheel to zoom closer. Sensitivity snaps right back on release.", 0),
+                new InfoCard("C", "Zoom (Hold)",
+                    "Hold C to zoom in and scroll to adjust how far it zooms. Mouse speed goes back to normal when you let go.", 0),
                 new InfoCard("LALT", "Freelook (Hold)",
-                    "Look around 360° behind and beside you while still running straight forward.", 0),
+                    "Look around 360 degrees while still running straight.", 0),
                 new InfoCard("V", "SnapLook + Toggle Sprint",
-                    "Hold V for a quick 180° glance behind you. Toggle Sprint is already on — just press W to sprint.", UiDraw.COLOR_EMERALD)
+                    "Hold V to look behind you. Toggle Sprint is on by default so you just tap W to sprint.", UiDraw.COLOR_EMERALD)
             ),
-            "All of these keys can be changed anytime in the Visual Keyboard."
+            "You can rebind any of these in the Keybinds tab."
         ),
         new Page(
             "TRAIN",
-            "Practice Arena: Anchors & Totems",
-            "Click Singleplayer → ⚡ CPvP Practice to load into an indestructible walled Obsidian arena:",
+            "Practice Arena & Training",
+            "Go to Singleplayer -> CPvP Practice to load into a walled obsidian arena:",
             List.of(
                 new InfoCard("ANCHOR", "Quick Anchoring",
-                    "Place Anchor → charge with Glowstone → detonate with any other slot. Times ms & warns on wasted glowstone.", UiDraw.COLOR_AMBER),
+                    "Place an anchor, charge it with glowstone, and explode it with any other slot. Times your ms and warns on wasted glowstone.", UiDraw.COLOR_AMBER),
                 new InfoCard("OFFHAND", "Offhand Re-Totem",
-                    "Pops your offhand Totem and times how fast you put a fresh Totem back into your offhand (F or inv hover+F).", UiDraw.COLOR_CRIMSON),
-                new InfoCard("2-HAND", "Double-Handing (Separate Mode)",
-                    "Keeps your offhand stocked between reps & fires a rapid 2nd pop 0.25–0.45s later — hotkey your hotbar Totem!", 0xFF22D3EE)
+                    "Pops your offhand totem and times how fast you put a new one back in your offhand (F or inv hover + F).", UiDraw.COLOR_CRIMSON),
+                new InfoCard("2-HAND", "Double-Handing",
+                    "Separate mode. Keeps your offhand armed between reps and hits you twice fast so you can practice hotkeying to a hotbar totem.", 0xFF22D3EE)
             ),
-            "Strafe Bot circles, jumps & sword-taps like a player; Stand Bot takes full hit-crystal knockback."
+            "Strafe bot moves around and occasionally attacks with a sword. Stand bot stays put with normal knockback so you can hit-crystal it."
         ),
         new Page(
             "PLAY",
-            "Servers, Themes & Sodium FPS",
-            "You're ready to jump in! A few extra perks built right into CPUC:",
+            "Servers, Themes & FPS",
+            "A few last things before you hop in:",
             List.of(
-                new InfoCard("SERVERS", "Featured PvP Server List",
-                    "Multiplayer opens on Featured PvP (PvPHQ, Hypixel, MCPvP, PvP Legacy, Minemen) and remembers your last tab.", 0),
-                new InfoCard("THEMES", "Themes & Share Codes",
-                    "Swap between 10 frosted-glass themes or export a CPUC1: share code in Profiles to send your setup to friends.", 0xFF22D3EE),
-                new InfoCard("FPS", "Sodium Bundled Out of the Box",
-                    "Sodium is included inside CPUC automatically for smooth, stutter-free high FPS.", UiDraw.COLOR_EMERALD)
+                new InfoCard("SERVERS", "Server List",
+                    "Multiplayer opens on Featured servers first (PvPHQ, Hypixel, MCPvP, PvP Legacy, Minemen) and remembers your last tab.", 0),
+                new InfoCard("THEMES", "Themes & Profiles",
+                    "Switch between 10 themes or export a CPUC1: code in Profiles to share your setup.", 0xFF22D3EE),
+                new InfoCard("FPS", "Sodium Included",
+                    "Sodium is already bundled inside CPUC for better FPS.", UiDraw.COLOR_EMERALD)
             ),
-            "Need this guide again later? Click [? Guide] in the bottom-right of the Title Screen anytime."
+            "You can reopen this anytime from the [? Guide] button on the title screen."
         )
     );
 

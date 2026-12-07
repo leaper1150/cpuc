@@ -59,7 +59,7 @@ public final class CustomHitboxModule extends Module {
         super(
             "custom_hitbox",
             "Custom Hitboxes",
-            "Clean customizable entity hitboxes with per-entity colors, eye-height band, look vector, and alpha.",
+            "Customize entity hitboxes with your own colors, eye height line, and look vector.",
             Category.VISUALS,
             true
         );

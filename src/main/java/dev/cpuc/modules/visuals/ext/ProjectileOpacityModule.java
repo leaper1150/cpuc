@@ -21,7 +21,7 @@ public final class ProjectileOpacityModule extends Module {
         super(
             "projectile_opacity",
             "Projectile Opacity",
-            "Independently adjusts opacity of fishing bobbers, arrows, and ender pearls/projectiles for clean aim.",
+            "Lower the opacity of arrows, fishing bobbers, and ender pearls so they don't block your aim.",
             Category.CLARITY,
             true
         );

@@ -101,7 +101,7 @@ public final class QuickAnchorModule extends HudModule {
         super(
             ID,
             "Quick Anchoring",
-            "Free-flow Respawn Anchor speed tracker (Place -> Charge -> Detonate) with split ms, grades, PB & wasted-glowstone warning.",
+            "Times your Respawn Anchor combos (Place -> Charge -> Explode) with split ms, PBs, and wasted-glowstone alerts.",
             Category.TRAINING,
             true,
             false,

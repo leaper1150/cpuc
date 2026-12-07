@@ -52,7 +52,7 @@ public final class CleanTotemOverlayModule extends Module {
         this.glassPulseMode = boolSetting(
             "glass_pulse_mode",
             "Glass HUD Pulse",
-            "Replace the spinning 3D totem popup with a frosted-glass HUD pulse badge.",
+            "Replace the big spinning 3D totem popup with a smaller HUD badge.",
             false
         );
         this.scale = numberSetting(

@@ -70,7 +70,7 @@ public final class CompactChatModule extends Module {
         this.chatSearch = boolSetting(
             "chat_search",
             "Chat Search Bar",
-            "Show a sleek frosted-glass live search filter bar when chat is open.",
+            "Show a search filter bar when chat is open.",
             true
         );
     }

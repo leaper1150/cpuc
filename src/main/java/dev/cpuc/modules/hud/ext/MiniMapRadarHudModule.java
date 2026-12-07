@@ -84,7 +84,7 @@ public final class MiniMapRadarHudModule extends HudModule {
         super(
             "minimap_radar",
             "Mini-Map Radar",
-            "Optional circular or square frosted-glass SMP terrain minimap with nearby entity radar.",
+            "Optional square or circular minimap with nearby entity dots.",
             Category.HUD,
             false,
             true,

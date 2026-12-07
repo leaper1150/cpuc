@@ -23,7 +23,7 @@ public final class LowShieldModule extends Module {
         super(
             "low_shield",
             "Low Shield",
-            "Lowers the first-person shield Y-offset and adjusts opacity to keep center sightlines unobstructed.",
+            "Lowers your shield in first person and lets you make it transparent so it doesn't block your aim.",
             Category.COMBAT,
             true
         );
