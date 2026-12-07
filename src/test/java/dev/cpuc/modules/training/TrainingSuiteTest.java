@@ -149,7 +149,7 @@ final class TrainingSuiteTest {
     }
 
     @Test
-    void quickTotemDoubleHandingTracksMainhandHotkeyAndOffhandRecovery(@TempDir Path tempDir) {
+    void quickTotemDoubleHandingCompletesOnMainhandHotkeySeparatelyFromOffhand(@TempDir Path tempDir) {
         AtomicLong nanos = new AtomicLong(9_000_000_000L);
         TrainingStatsStore store = TrainingStatsStore.createForTest(tempDir);
         QuickTotemModule totem = new QuickTotemModule(store, nanos::get);
@@ -159,20 +159,14 @@ final class TrainingSuiteTest {
         // Pop occurs while holding sword (mainhand != totem) and offhand is consumed
         totem.onLocalTotemPop(nanos.get(), false, true);
 
-        // Player hotkeys to hotbar Totem (mainhand) in 88ms!
+        // Player hotkeys to hotbar Totem (mainhand) in 88ms -> Double-Handing completes immediately & cleanly!
         nanos.addAndGet(88_000_000L);
-        assertEquals(-1L, totem.pollLiveTotemState(false, true, nanos.get()));
+        long dhMs = totem.pollLiveTotemState(false, true, nanos.get());
+        assertEquals(88L, dhMs);
         assertEquals(88L, store.getBestDoubleHandMs());
         assertEquals(88L, totem.getLastPrimaryMs());
-
-        // Player restores offhand Totem at 205ms total
-        nanos.addAndGet(117_000_000L);
-        long offhandMs = totem.pollLiveTotemState(true, false, nanos.get());
-        assertEquals(205L, offhandMs);
-        assertEquals(205L, store.getBestReTotemMs());
-        assertEquals(88L, totem.getLastPrimaryMs());
-        assertEquals(205L, totem.getLastSecondaryMs());
         assertEquals(1, totem.getCurrentStreak());
+        assertFalse(totem.isAwaitingLiveRecovery());
 
         // Escalating delay shrinks as streak climbs
         long earlyDelay = QuickTotemModule.escalatingDelayTicks(0);

@@ -427,24 +427,45 @@ public final class QuickTotemModule extends HudModule {
             sawOffhandEmptyAfterPop = true;
         }
 
-        // 1. Detect Double-Handing (hotkeying to a hotbar Totem in mainhand!)
-        if (awaitingDoubleHandOnThisPop && !liveMainhandDone && hasMainhandTotem) {
-            long dhMs = toPositiveMs(elapsedNs);
-            liveMainhandDone = true;
-            liveDoubleHandMs = dhMs;
-            boolean dhPb = statsStore.recordDoubleHand(dhMs);
-            addRolling(recentDoubleHandMs, dhMs);
-            this.lastPrimaryMs = dhMs;
-            this.lastSecondaryMs = -1L;
-            this.lastResultTag = "2-HAND";
-            this.lastWasPb = dhPb;
-            this.lastResultDisplayNanos = nowNanos;
-            if (soundCue.isEnabled()) {
-                TrainingRenderSupport.playCue(TrainingRenderSupport.CueSound.STEP_CLICK, 1.32f);
+        // 1. DOUBLE-HANDING MODE (completely separate from Offhand Re-Totem!):
+        //    Completes & grades purely on how fast you hotkey to a Totem in your hotbar (mainhand)!
+        if (practiceMode.get() == PracticeMode.DOUBLE_HAND) {
+            if (awaitingDoubleHandOnThisPop && !liveMainhandDone && hasMainhandTotem) {
+                long dhMs = toPositiveMs(elapsedNs);
+                liveMainhandDone = true;
+                liveDoubleHandMs = dhMs;
+                livePopStartNanos = -1L;
+                sawOffhandEmptyAfterPop = false;
+                awaitingDoubleHandOnThisPop = false;
+                flashEdgeSpring.setTarget(0.0f);
+
+                boolean dhPb = statsStore.recordDoubleHand(dhMs);
+                addRolling(recentDoubleHandMs, dhMs);
+                currentStreak++;
+                statsStore.recordTotemStreak(currentStreak);
+
+                this.lastPrimaryMs = dhMs;
+                this.lastSecondaryMs = -1L;
+                this.lastResultTag = "2-HAND";
+                this.lastWasPb = dhPb;
+                this.lastResultDisplayNanos = nowNanos;
+                if (soundCue.isEnabled()) {
+                    TrainingRenderSupport.playCue(TrainingRenderSupport.CueSound.DRILL_SUCCESS);
+                }
+                return dhMs;
             }
+            // If player was already holding mainhand totem when popped, complete cleanly when they hold it through the burst
+            if (!awaitingDoubleHandOnThisPop && hasMainhandTotem && elapsedNs >= PACKET_SYNC_GUARD_NS) {
+                livePopStartNanos = -1L;
+                sawOffhandEmptyAfterPop = false;
+                flashEdgeSpring.setTarget(0.0f);
+                return -1L;
+            }
+            return -1L;
         }
 
-        // 2. Detect Offhand Totem actually restored (works for F-swap, inventory hover+F, or click-drag!)
+        // 2. OFFHAND RE-TOTEM & ESCALATING MODES (completely separate from Double-Handing!):
+        //    Completes & grades purely when a fresh Totem lands back in your OFFHAND (F-swap or inv hover+F)!
         boolean readyToAcceptOffhand = sawOffhandEmptyAfterPop || elapsedNs >= PACKET_SYNC_GUARD_NS;
         if (!readyToAcceptOffhand || !hasOffhandTotem) {
             return -1L;
@@ -462,17 +483,10 @@ public final class QuickTotemModule extends HudModule {
         currentStreak++;
         statsStore.recordTotemStreak(currentStreak);
 
-        if (practiceMode.get() == PracticeMode.DOUBLE_HAND && liveDoubleHandMs > 0L) {
-            this.lastPrimaryMs = liveDoubleHandMs;
-            this.lastSecondaryMs = offhandMs;
-            this.lastResultTag = "2-HAND";
-            this.lastWasPb = pb || (liveDoubleHandMs == statsStore.getBestDoubleHandMs());
-        } else {
-            this.lastPrimaryMs = offhandMs;
-            this.lastSecondaryMs = liveDoubleHandMs > 0L ? liveDoubleHandMs : -1L;
-            this.lastResultTag = "TOTEM";
-            this.lastWasPb = pb;
-        }
+        this.lastPrimaryMs = offhandMs;
+        this.lastSecondaryMs = -1L;
+        this.lastResultTag = "TOTEM";
+        this.lastWasPb = pb;
         this.lastResultDisplayNanos = nowNanos;
 
         if (soundCue.isEnabled()) {
@@ -754,16 +768,14 @@ public final class QuickTotemModule extends HudModule {
             accentCol = TrainingRenderSupport.COLOR_GOLD;
         } else if (waitingLivePop) {
             showPill = true;
-            if (mode == PracticeMode.DOUBLE_HAND && awaitingDh) {
-                primaryLine = "HOTKEY TOTEM (MAINHAND)!";
-                secondaryLine = "Then re-equip offhand [" + TrainingRenderSupport.offhandKeyLabel() + "]";
+            if (mode == PracticeMode.DOUBLE_HAND) {
+                primaryLine = "DOUBLE-HAND! Press hotbar Totem";
+                secondaryLine = "Hold Totem in mainhand for the 2nd pop!";
                 badgeText = "2-HAND";
                 accentCol = TrainingRenderSupport.COLOR_AMBER;
             } else {
                 primaryLine = "RE-TOTEM OFFHAND! [" + TrainingRenderSupport.offhandKeyLabel() + "]";
-                secondaryLine = liveDoubleHandMs > 0L
-                    ? ("2-Hand " + liveDoubleHandMs + "ms ✓ · Restore offhand")
-                    : "F-swap or inventory hover+F";
+                secondaryLine = "F-swap or inventory hover+F";
                 badgeText = "NOW";
                 accentCol = TrainingRenderSupport.COLOR_CRIMSON;
             }

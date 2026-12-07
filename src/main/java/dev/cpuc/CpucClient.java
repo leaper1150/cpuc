@@ -50,7 +50,7 @@ public final class CpucClient implements ClientModInitializer {
     public static final String MOD_ID = "cpuc";
     public static final String CLIENT_NAME = "CPUC";
     public static final String CLIENT_SUBTITLE = "Crystal PvP Utility Client";
-    public static final String VERSION = "0.4.1-alpha+26.2";
+    public static final String VERSION = "0.4.2-alpha+26.2";
     public static final Logger LOGGER = LoggerFactory.getLogger(CLIENT_NAME);
 
     private static CpucClient instance;

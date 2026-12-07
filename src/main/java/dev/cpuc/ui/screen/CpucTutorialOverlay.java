@@ -83,13 +83,13 @@ public final class CpucTutorialOverlay {
             "Click Singleplayer → ⚡ CPvP Practice to load into an indestructible walled Obsidian arena:",
             List.of(
                 new InfoCard("ANCHOR", "Quick Anchoring",
-                    "Place an Anchor, charge with Glowstone, and detonate with any other slot. Times your ms & warns on wasted glowstone.", UiDraw.COLOR_AMBER),
-                new InfoCard("TOTEM", "Offhand Re-Totem & Double-Handing",
-                    "Auto-Pop pops your offhand Totem! In Double-Hand mode, a fast 2nd pop hits 0.25–0.45s later — hotkey your hotbar Totem to survive!", UiDraw.COLOR_CRIMSON),
-                new InfoCard("BOT", "Strafing or Stand Target Bot",
-                    "Strafe circles, jumps & rushes in with a sword like a real player. Stand stays put with full hit-crystal physics.", UiDraw.COLOR_EMERALD)
+                    "Place Anchor → charge with Glowstone → detonate with any other slot. Times ms & warns on wasted glowstone.", UiDraw.COLOR_AMBER),
+                new InfoCard("OFFHAND", "Offhand Re-Totem",
+                    "Pops your offhand Totem and times how fast you put a fresh Totem back into your offhand (F or inv hover+F).", UiDraw.COLOR_CRIMSON),
+                new InfoCard("2-HAND", "Double-Handing (Separate Mode)",
+                    "Keeps your offhand stocked between reps & fires a rapid 2nd pop 0.25–0.45s later — hotkey your hotbar Totem!", 0xFF22D3EE)
             ),
-            "Auto-Restock only refills your main inventory while alive — your hotbar stays untouched until you die."
+            "Strafe Bot circles, jumps & sword-taps like a player; Stand Bot takes full hit-crystal knockback."
         ),
         new Page(
             "PLAY",

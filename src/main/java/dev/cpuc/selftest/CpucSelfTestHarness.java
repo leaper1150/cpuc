@@ -150,6 +150,7 @@ public final class CpucSelfTestHarness {
         try {
             switch (stage) {
                 case WAIT_TITLE -> {
+                    mc.options.pauseOnLostFocus = false;
                     if (mc.gui.overlay() != null) {
                         ticksInStage = 0;
                         return;
@@ -288,7 +289,11 @@ public final class CpucSelfTestHarness {
                     }
                 }
                 case WAIT_IN_WORLD -> {
-                    if (mc.player != null && mc.level != null && mc.hasSingleplayerServer() && mc.gui.screen() == null) {
+                    mc.options.pauseOnLostFocus = false;
+                    if (mc.player != null && mc.level != null && mc.hasSingleplayerServer()) {
+                        if (mc.gui.screen() != null) {
+                            mc.gui.setScreen(null);
+                        }
                         if (ticksInStage >= 35) {
                             transition(Stage.TEST_ARENA_AND_TOGGLE_SPRINT);
                         }
@@ -540,19 +545,10 @@ public final class CpucSelfTestHarness {
                         totemPopObserved = qt.isAwaitingLiveRecovery();
                         // Simulate Double-Handing: switch to hotbar slot 8 holding Totem!
                         mc.player.getInventory().setSelectedSlot(8);
-                    } else if (ticksInStage == 10 && qt != null) {
-                        // Simulate Offhand Re-Totem completion on server
-                        server.execute(() -> {
-                            ServerPlayer sp = server.getPlayerList().getPlayer(playerUuid);
-                            if (sp != null) {
-                                sp.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
-                                sp.inventoryMenu.broadcastChanges();
-                            }
-                        });
-                    } else if (ticksInStage >= 16) {
-                        boolean ok = qt != null && totemPopObserved && qt.getLastPrimaryMs() > 0L && qt.getLastSecondaryMs() > 0L;
+                    } else if (ticksInStage >= 14) {
+                        boolean ok = qt != null && totemPopObserved && qt.getLastPrimaryMs() > 0L && !qt.isAwaitingLiveRecovery();
                         recordCheck("quick_totem_real_pop_and_double_hand", ok,
-                            qt != null ? ("popObserved=" + totemPopObserved + ", doubleHandMs=" + qt.getLastPrimaryMs() + ", offhandMs=" + qt.getLastSecondaryMs()) : "null");
+                            qt != null ? ("popObserved=" + totemPopObserved + ", doubleHandMs=" + qt.getLastPrimaryMs()) : "null");
                         transition(Stage.TEST_ALL_MODULES_LIVE);
                     }
                 }
@@ -570,11 +566,25 @@ public final class CpucSelfTestHarness {
                         }
                         recordCheck("all_modules_in_world_audit", audited >= 50 && errors.isEmpty(),
                             "auditedModules=" + audited + ", hudWidgets=" + hudCount);
-                    } else if (ticksInStage >= 12) {
+
+                        // Frame a crisp diagonal wide view of the walled Obsidian arena + Target Bot for the README screenshot
+                        IntegratedServer server = mc.getSingleplayerServer();
+                        UUID playerUuid = mc.player.getUUID();
+                        server.execute(() -> {
+                            ServerPlayer sp = server.getPlayerList().getPlayer(playerUuid);
+                            if (sp != null) {
+                                double fy = Math.floor(sp.getY());
+                                sp.teleportTo(server.overworld(), -8.5, fy, -8.5, java.util.Set.of(), -42.0f, 7.0f, true);
+                            }
+                        });
+                    } else if (ticksInStage >= 18) {
                         transition(Stage.CAPTURE_IN_WORLD);
                     }
                 }
                 case CAPTURE_IN_WORLD -> {
+                    if (mc.gui.screen() != null) {
+                        mc.gui.setScreen(null);
+                    }
                     grabScreenshot(mc, "11_ingame_practice_arena.png", Stage.EXIT_WORLD);
                 }
                 case EXIT_WORLD -> {

@@ -331,7 +331,8 @@ public final class PracticeArenaManager {
         }
 
         if (!sessionBootstrapped) {
-            if (sessionTickCounter % 5L == 1L && bootstrapInFlight.compareAndSet(false, true)) {
+            // Wait >= 8 ticks so initial spawn chunk packets settle before building arena blocks (fixes Sodium section re-mesh!)
+            if (sessionTickCounter >= 8L && sessionTickCounter % 5L == 3L && bootstrapInFlight.compareAndSet(false, true)) {
                 server.execute(() -> {
                     try {
                         bootstrapOnServer(server, playerUuid, false);
@@ -373,6 +374,14 @@ public final class PracticeArenaManager {
             boolean hasOffhandTotem = mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING);
             boolean awaitingRecovery = qt != null && qt.isAwaitingLiveRecovery();
 
+            // In Double-Handing mode, keep offhand armed automatically between reps so you practice pure Double-Handing
+            // (distinct from Offhand Re-Totem, where you manually re-equip your offhand!).
+            boolean rearmDoubleHandOffhand = (mode == QuickTotemModule.PracticeMode.DOUBLE_HAND)
+                && !hasOffhandTotem
+                && !awaitingRecovery
+                && pendingDoublePopTick < 0L
+                && (sessionTickCounter % 12L == 0L);
+
             if (!hasOffhandTotem || awaitingRecovery || pendingDoublePopTick > 0L) {
                 nextAutoPopTick = -1L;
             } else if (nextAutoPopTick < 0L) {
@@ -385,6 +394,20 @@ public final class PracticeArenaManager {
                     long scaledFollow = Math.max(4L, Math.round(rawFollow / speed));
                     pendingDoublePopTick = sessionTickCounter + scaledFollow;
                 }
+            }
+
+            if (rearmDoubleHandOffhand && serverTickInFlight.compareAndSet(false, true)) {
+                server.execute(() -> {
+                    try {
+                        ServerPlayer sp = server.getPlayerList().getPlayer(playerUuid);
+                        if (sp != null && sp.isAlive() && sp.getOffhandItem().isEmpty()) {
+                            sp.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+                            sp.inventoryMenu.broadcastChanges();
+                        }
+                    } finally {
+                        serverTickInFlight.set(false);
+                    }
+                });
             }
         } else {
             nextAutoPopTick = -1L;
@@ -467,6 +490,24 @@ public final class PracticeArenaManager {
             buildEnclosedArena(overworld, floorY);
             clearArenaClutter(overworld, floorY, true);
             writeArenaMeta(metaFile, ARENA_SCHEMA_VERSION, floorY);
+
+            // Force Sodium / client renderer to re-mesh all newly built arena chunk sections immediately!
+            Minecraft clientMc = Minecraft.getInstance();
+            if (clientMc != null) {
+                clientMc.execute(() -> {
+                    try {
+                        if (clientMc.levelRenderer != null && clientMc.level != null && clientMc.gameRenderer != null) {
+                            clientMc.levelRenderer.invalidateCompiledGeometry(
+                                clientMc.level,
+                                clientMc.options,
+                                clientMc.gameRenderer.mainCamera(),
+                                clientMc.getBlockColors()
+                            );
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                });
+            }
 
             player.teleportTo(
                 overworld,
@@ -600,7 +641,7 @@ public final class PracticeArenaManager {
 
                 // Indestructible sub-floor
                 pos.set(x, floorY - 1, z);
-                level.setBlock(pos, Blocks.REINFORCED_DEEPSLATE.defaultBlockState(), Block.UPDATE_CLIENTS);
+                level.setBlock(pos, Blocks.REINFORCED_DEEPSLATE.defaultBlockState(), Block.UPDATE_ALL);
 
                 // Floor layer: pure Obsidian interior with clean Crying Obsidian center & perimeter cues
                 Block floorBlock;
@@ -614,7 +655,7 @@ public final class PracticeArenaManager {
                     floorBlock = Blocks.OBSIDIAN;
                 }
                 pos.set(x, floorY, z);
-                level.setBlock(pos, floorBlock.defaultBlockState(), Block.UPDATE_CLIENTS);
+                level.setBlock(pos, floorBlock.defaultBlockState(), Block.UPDATE_ALL);
 
                 if (onWall) {
                     boolean isCorner = Math.abs(x) == ARENA_HALF_SIZE && Math.abs(z) == ARENA_HALF_SIZE;
@@ -626,7 +667,6 @@ public final class PracticeArenaManager {
                         if (dy == ARENA_WALL_HEIGHT) {
                             wallBlock = Blocks.OBSIDIAN;
                         } else if (isPillar && (dy == 3 || dy == 7)) {
-                            // Recessed glow accent (backed by obsidian outside so blasts never punch through)
                             wallBlock = Blocks.CRYING_OBSIDIAN;
                         } else if (dy == 2 || dy == 9) {
                             wallBlock = Blocks.CRYING_OBSIDIAN;
@@ -636,19 +676,17 @@ public final class PracticeArenaManager {
                             wallBlock = Blocks.REINFORCED_DEEPSLATE;
                         }
                         pos.set(x, floorY + dy, z);
-                        level.setBlock(pos, wallBlock.defaultBlockState(), Block.UPDATE_CLIENTS);
+                        level.setBlock(pos, wallBlock.defaultBlockState(), Block.UPDATE_ALL);
                     }
-                    // Subtle top glow rim above the 12-block wall (out of blast reach) for crisp arena lighting
                     if (isPillar) {
                         pos.set(x, floorY + ARENA_WALL_HEIGHT + 1, z);
-                        level.setBlock(pos, Blocks.SEA_LANTERN.defaultBlockState(), Block.UPDATE_CLIENTS);
+                        level.setBlock(pos, Blocks.SEA_LANTERN.defaultBlockState(), Block.UPDATE_ALL);
                     }
                 } else {
-                    // Clear interior fighting airspace completely (removes stray blocks, anchors, fire)
                     for (int dy = 1; dy <= ARENA_WALL_HEIGHT + 2; dy++) {
                         pos.set(x, floorY + dy, z);
                         if (!level.getBlockState(pos).isAir()) {
-                            level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                            level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                         }
                     }
                 }
