@@ -1,5 +1,10 @@
 # CPUC
 
+![Status](https://img.shields.io/badge/Stage-Alpha%20v0.4.2-00E5CC?style=flat-square)
+![Minecraft](https://img.shields.io/badge/Minecraft-26.2%20Fabric-3B82F6?style=flat-square)
+![Java](https://img.shields.io/badge/Java-25-F59E0B?style=flat-square)
+![Sodium](https://img.shields.io/badge/Sodium-0.9.4%20Included-10B981?style=flat-square)
+
 A legit Crystal PvP utility client for Minecraft 26.2 (Fabric). Sodium is already included in the jar so you don't need to download it separately.
 
 Still in alpha (`v0.4.2-alpha`). Everything in here is legit (HUDs, visuals, keybinds, training modes, and QoL stuff) with no cheats or macros.
